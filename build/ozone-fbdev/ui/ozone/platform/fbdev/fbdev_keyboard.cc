@@ -123,6 +123,7 @@ void FbdevKeyboard::Open() {
 }
 
 void FbdevKeyboard::Close() {
+  bitmap_.reset();
   visible_ = false;
   pressed_ = -1;
   // The restored window repaints the area the keyboard used.

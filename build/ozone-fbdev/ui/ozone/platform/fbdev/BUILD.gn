@@ -6,9 +6,13 @@
 # Reuses the headless platform's window, screen and window manager; adds a
 # framebuffer canvas and evdev input.
 
-visibility = [ "//ui/ozone/*" ]
+source_set("eink_activity") {
+  visibility = [ ":fbdev", "//content/shell:*" ]
+  sources = [ "eink_activity.h" ]
+}
 
 source_set("fbdev") {
+  visibility = [ "//ui/ozone/*" ]
   sources = [
     "client_native_pixmap_factory_fbdev.cc",
     "client_native_pixmap_factory_fbdev.h",
@@ -26,6 +30,7 @@ source_set("fbdev") {
   defines = [ "OZONE_IMPLEMENTATION" ]
 
   deps = [
+    ":eink_activity",
     "//base",
     "//skia",
     "//ui/base",

@@ -18,6 +18,7 @@
 
 #include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -45,6 +46,7 @@
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/vsync_provider.h"
+#include "ui/ozone/platform/fbdev/eink_activity.h"
 #include "ui/ozone/platform/fbdev/fbdev_grayscale.h"
 #include "ui/ozone/public/surface_ozone_canvas.h"
 
@@ -67,13 +69,13 @@ class Framebuffer {
 
   // Copies |rect| of |src| (32-bit Skia pixels) to the screen with its
   // top-left corner at |dst|.
-  void Blit(const SkPixmap& src, gfx::Rect rect, const gfx::Point& dst) {
+  gfx::Rect Blit(const SkPixmap& src, gfx::Rect rect, const gfx::Point& dst) {
     rect.Intersect(gfx::Rect(src.width(), src.height()));
     // Clip against the screen in screen coordinates.
     gfx::Rect on_screen(dst, rect.size());
     on_screen.Intersect(gfx::Rect(size()));
     if (on_screen.IsEmpty()) {
-      return;
+      return {};
     }
     rect = gfx::Rect(rect.x() + on_screen.x() - dst.x(),
                      rect.y() + on_screen.y() - dst.y(), on_screen.width(),
@@ -84,13 +86,18 @@ class Framebuffer {
     const int bpp = var_.bits_per_pixel;
     uint8_t* base = mem_ + var_.yoffset * fix_.line_length +
                     var_.xoffset * bpp / 8;
+    gfx::Rect changed;
     for (int y = rect.y(); y < rect.bottom(); ++y) {
       const uint8_t* s =
           static_cast<const uint8_t*>(src.addr(rect.x(), y));
       uint8_t* d =
           base + (y + dy) * fix_.line_length + (rect.x() + dx) * bpp / 8;
       if (bpp == 8) {
-        ConvertToGray(s, d, rect.width(), bgra);
+        const GraySpan span = UpdateGrayRow(s, d, rect.width(), bgra);
+        if (span.right > span.left) {
+          changed.Union(gfx::Rect(on_screen.x() + span.left, y + dy,
+                                  span.right - span.left, 1));
+        }
         continue;
       }
       for (int x = 0; x < rect.width(); ++x, s += 4) {
@@ -110,6 +117,7 @@ class Framebuffer {
         }
       }
     }
+    return bpp == 8 ? changed : on_screen;
   }
 
   // Never wait for the panel on an input or compositor thread. Keep one
@@ -204,16 +212,22 @@ class Framebuffer {
     RefreshMode mode;
   };
 
+  // Choose at submission, so an old loading or scrolling frame never
+  // leaves a separate update queued after the interaction has ended.
   static int PageWaveform() {
     static const int mode = [] {
       const char* env = getenv("FBDEV_WAVEFORM");
-      const std::string w = env ? env : "reagl";
+      const std::string_view w = env ? env : "adaptive";
+      if (w == "adaptive") return -1;
       if (w == "auto") return 0;
       if (w == "du") return 1;
       if (w == "gl16") return 4;
-      return 5;  // reagl
+      return 5;
     }();
-    return mode;
+    if (mode >= 0) {
+      return mode;
+    }
+    return eink_activity.PageWaveform();
   }
 
   // Only the refresh sequence calls FBInk. eink_wait uses LAST_MARKER,
@@ -342,6 +356,30 @@ class WindowOrigins {
 // cover it.
 std::atomic<int> g_reserved_bottom{0};
 
+// SoftwareOutputSurface asks for timing on each swap. A stable timebase
+// keeps consecutive frames aligned when a page is continuously animating.
+class EinkVSyncProvider : public gfx::VSyncProvider {
+ public:
+  void GetVSyncParameters(UpdateVSyncCallback callback) override {
+    base::TimeTicks tick;
+    base::TimeDelta interval;
+    GetVSyncParametersIfAvailable(&tick, &interval);
+    std::move(callback).Run(tick, interval);
+  }
+  bool GetVSyncParametersIfAvailable(base::TimeTicks* tick,
+                                     base::TimeDelta* interval) override {
+    *interval = base::Hertz(eink_activity.FramesPerSecond());
+    const auto now = base::TimeTicks::Now();
+    *tick = now - (now - origin_) % *interval;
+    return true;
+  }
+  bool SupportGetVSyncParametersIfAvailable() const override { return true; }
+  bool IsHWClock() const override { return false; }
+
+ private:
+  const base::TimeTicks origin_ = base::TimeTicks::Now();
+};
+
 class FbdevCanvas : public SurfaceOzoneCanvas {
  public:
   explicit FbdevCanvas(gfx::AcceleratedWidget widget) : widget_(widget) {}
@@ -375,14 +413,18 @@ class FbdevCanvas : public SurfaceOzoneCanvas {
         return;
       }
     }
-    fb->Blit(pixmap, r, origin + r.OffsetFromOrigin());
-    fb->Refresh(r + origin.OffsetFromOrigin(), RefreshMode::kAuto);
+    const gfx::Rect changed = fb->Blit(pixmap, r, origin + r.OffsetFromOrigin());
+    // The panel may still show the previous application on the first swap.
+    fb->Refresh(first_frame_ ? r + origin.OffsetFromOrigin() : changed,
+                RefreshMode::kAuto);
+    first_frame_ = false;
   }
   std::unique_ptr<gfx::VSyncProvider> CreateVSyncProvider() override {
-    return nullptr;
+    return std::make_unique<EinkVSyncProvider>();
   }
 
  private:
+  bool first_frame_ = true;
   const gfx::AcceleratedWidget widget_;
   sk_sp<SkSurface> surface_;
 };

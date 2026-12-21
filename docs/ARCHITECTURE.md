@@ -32,19 +32,23 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
   the memory-mapped framebuffer at the window's position, converting to the
   panel's format (8-bit gray on both tested devices, 16 and 32 bpp are also
   handled). On ARM with NEON the grayscale conversion processes eight pixels
-  at a time, with the same weights for the remaining pixels.
+  at a time, with the same weights for the remaining pixels. The 8-bit path
+  compares blocks of up to 64 pixels with framebuffer memory. After the first
+  swap, only the bounds of changed blocks need a panel refresh.
 * **E-ink refresh** (same file). Copying pixels doesn't change an e-ink
   screen; the panel controller must be told to update a region, with a chosen
   waveform. That goes through `libeink`, a tiny library made from
   [FBInk](https://github.com/NiLuJe/FBInk), which knows the refresh ioctls of
   every Kindle and Kobo generation:
-  * Chromium presents up to 60 frames a second, while an e-ink update takes
-    hundreds of milliseconds, and updates that overlap on the panel smear. So
-    one background worker sends each update and waits for the panel to
+  * The fbdev VSync provider reports 5 Hz to the software compositor, or
+    8 Hz during scrolling. It adds no idle timer. The in-process compositor
+    shares loading and scrolling state with the shell and input handler.
+  * One background worker sends each update and waits for the panel to
     finish it (`eink_wait`). This keeps driver calls off the input thread
     and prevents a key press from replacing the completion marker of a page
     update. Pending changes merge by refresh mode in order of first arrival.
-  * Page updates use the REAGL waveform (GL16 where unavailable).
+  * The worker picks DU during scrolling, GL16 during loading and REAGL
+    (GL16 where unavailable) for reading when it submits the update.
   * Once the screen has been still for 500 ms, the area that changed gets one
     high-quality GC16 refresh, which removes leftover ghosting.
   * Keyboard keys use the fast DU waveform.
@@ -69,7 +73,8 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
 
 `build/kindle-shell/` replaces content_shell's own window layout
 (`shell_platform_delegate_views.cc`) with a toolbar laid out like the
-Kindle's built-in browser: back, forward, address box, reload, menu, exit. The
+Kindle's built-in browser: back, forward, address box, page up and
+down, reload, menu, exit. The
 icons are drawn with Skia, so no icon font is needed. The menu is an opaque,
 high-contrast popup; Chromium's own Views menus are translucent and shadowed,
 which e-ink renders badly.
@@ -79,14 +84,28 @@ profile. Their pages (bookmarks, history, settings, about, legal) are plain
 HTML files that work without JavaScript, because JavaScript can be switched
 off in the settings. They act through links and forms: a URL such as
 `bookmarks.html?del=3` runs the command when it loads, then the page is shown
-again without it.
+again without it. The profile task runner generates and writes these pages
+from snapshots and only rewrites changed data files. It skips navigation
+if the user has already navigated away.
+
+Reader mode and page turns run in an isolated world. The reader copies plain
+text into a dialog and leaves the original document in place.
 
 Settings take effect as follows:
 * **Text size**: Chromium's default zoom level.
-* **JavaScript and images**: WebKit preferences, applied to every tab.
+* **JavaScript and images**: Blink preferences, with exact host overrides
+  applied on navigation and redirects.
+* **Lite Mode**: sets Blink's data saver preference and disables downloadable
+  fonts. The Chromium patch checks data saver in the speculative scanner,
+  lazy image loader and frame request filter.
 * **Mobile sites**: an Android-style user agent applied per navigation.
 
 ## Other patches
+
+* **E-reader performance**: `build/patches/eink.patch` adjusts Chromium's
+  low-end decoded image budget to 12 MiB, caps popups, suppresses motion
+  and enables the Lite Mode hooks. The launcher disables the back-forward
+  cache and enables DevTools only on request.
 
 * **PartitionAlloc without `madvise()`**: the Kobo Libra 2 kernel is built
   without it. Where `madvise` fails with `ENOSYS`, discarded memory is

@@ -40,7 +40,7 @@ enough with `--renderer-process-limit=1`.
 | --- | --- | --- |
 | Browser | `/mnt/onboard/.adds/kobrowser` | `/mnt/us/kobrowser` |
 | Profile (cookies, bookmarks, history, settings) | `.adds/kobrowser/profile` | `/var/local/kobrowser` (the USB drive can't lock files) |
-| Disk cache (32 MB) | `/tmp/kobrowser-cache` | `/var/tmp/kobrowser-cache` |
+| HTTP cache (8 MiB on tmpfs or ramfs, 32 MiB otherwise) | `/tmp/kobrowser-cache` | `/var/tmp/kobrowser-cache` |
 | Log | `/tmp/kobrowser.log` | `/var/tmp/kobrowser.log` |
 
 Bookmarks, history and settings are plain JSON files in `<profile>/kindle/`.
@@ -57,15 +57,37 @@ from KOReader's own device database.
 | --- | --- | --- |
 | `FBDEV_TOUCH_SWAP_XY` | auto | `1`/`0`: swap the touch axes. Auto: swap when the panel's orientation differs from the screen's. |
 | `FBDEV_TOUCH_MIRROR_X`, `FBDEV_TOUCH_MIRROR_Y` | `0` | `1`: mirror the touch axis |
-| `FBDEV_WAVEFORM` | `reagl` | e-ink waveform for page updates: `reagl` (GL16 where missing), `gl16`, `du` (fastest, ghosts), `auto` |
+| `FBDEV_WAVEFORM` | `adaptive` | DU while scrolling, GL16 while loading, REAGL for reading. Override with `reagl`, `gl16`, `du` or `auto` (controller choice). |
 | `FBDEV_SETTLE_MS` | `500` | after the screen has been still this long, refresh the changed area in full quality; `0` turns it off |
 | `FBDEV_GRAB_TOUCH` | `1` | `0`: don't take the touchscreen exclusively (testing only: the UI underneath also gets taps) |
 | `FBDEV_DEBUG_INPUT` | unset | `1`: log every touch event to the log |
 | `FBDEV_BAR` | unset | `1`: a minimal bar drawn by the platform layer (Close page / Keyboard / Exit), for builds without the toolbar |
 | `KOBROWSER_SCALE` | `2` | device scale factor (zoom of the whole UI) |
+| `KOBROWSER_DEBUG` | `0` | `1` starts the DevTools server on the device loopback interface, port 9222 |
 | `KOBROWSER_FLAGS` | | extra Chromium command-line flags |
 | `KOBROWSER_PROFILE` | see above | profile directory |
 | `KOBROWSER_PRELOAD` | | a library to preload (debugging, see `tools/`) |
+
+## Reading and performance
+
+The page compositor targets 5 frames per second and 8 while scrolling.
+Keyboard highlights go straight to the display. The browser requests reduced
+motion, suppresses CSS animations and transitions, displays still images and
+keeps the cursor steady. Sites that depend on animation events may behave
+differently.
+
+**Lite Mode** is off by default. Enable it in **Browser settings** to use local
+fonts and filter requests to a small built-in list of third-party ad and
+analytics hosts. It also defers ordinary images until they approach the
+viewport when JavaScript is enabled. Explicit eager loading still works.
+If a site loses icons or stops working, turn Lite Mode off and reload it.
+JavaScript and image exceptions apply to the exact host, including subdomains
+only when separately configured.
+
+**Reader mode** displays visible text from the first article, main section or
+page body. Links and images stay on the original page. Choose **Reader mode**
+again to return. The page buttons scroll the main document or reader, so
+they may have no effect in a site with a separate scrolling panel.
 
 ## Troubleshooting
 
@@ -97,4 +119,5 @@ harmless for browsing; some site data may not persist between sessions.
   the device to sleep.
 * JavaScript runs without a JIT (`--jitless`) to save memory, so script-heavy
   sites are slow.
-* One page at a time; links opening new windows stack on top.
+* One popup at a time. The covered page freezes until the popup closes.
+  Further windows may be blocked or open in the current popup.

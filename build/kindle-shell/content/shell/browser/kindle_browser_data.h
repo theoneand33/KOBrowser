@@ -11,6 +11,7 @@
 #ifndef CONTENT_SHELL_BROWSER_KINDLE_BROWSER_DATA_H_
 #define CONTENT_SHELL_BROWSER_KINDLE_BROWSER_DATA_H_
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,10 @@
 
 namespace base {
 class SequencedTaskRunner;
+}
+
+namespace blink::web_pref {
+struct WebPreferences;
 }
 
 namespace content {
@@ -40,12 +45,20 @@ class KindleBrowserData {
     double time = 0;  // seconds since the epoch
   };
 
-  struct Settings {
+  struct Site {
+    bool javascript = true;
+    bool images = true;
+    bool operator==(const Site&) const = default;
+  };
+
+  struct Settings : Site {
     std::string home;
     int zoom = 100;     // percent
     bool mobile = true; // mobile user agent
-    bool javascript = true;
-    bool images = true;
+    bool lite = false;
+    std::map<std::string, Site, std::less<>> sites;
+    bool operator==(const Settings&) const = default;
+    Site For(const GURL& url) const;
   };
 
   static KindleBrowserData* Get();
@@ -58,9 +71,9 @@ class KindleBrowserData {
   // The mobile user agent, derived from content_shell's own.
   const std::string& MobileUserAgent();
 
-  // Applies the JavaScript and images settings to |web_contents| (a no-op
-  // when they are applied already).
-  void ApplyWebPreferences(WebContents* web_contents);
+  bool ConfigurePreferences(const GURL& url,
+                            blink::web_pref::WebPreferences& prefs) const;
+  void ApplyWebPreferences(WebContents* web_contents, const GURL& url);
 
   // History.
   void RecordVisit(const GURL& url, const std::u16string& title);
@@ -73,9 +86,8 @@ class KindleBrowserData {
   // Writes pending changes now (before exiting).
   void Flush();
 
-  // Writes the page and returns its file:// URL. |current| is the page the
-  // user was on (offered as the home page in the settings).
-  GURL ShowPage(Page page, const GURL& current);
+  // Generate and write on the profile sequence, then navigate on the UI thread.
+  void ShowPage(WebContents* contents, Page page, bool replace = false);
 
   // True for URLs of our own pages.
   bool IsOwnPage(const GURL& url) const;
@@ -91,10 +103,21 @@ class KindleBrowserData {
 
   void Load();
   void ScheduleSave();
-  void SaveNow();
   void ApplyZoom();
   void ClearBrowsingData();
-  std::string PageHtml(Page page, const GURL& current);
+  struct PageData {
+    Page page;
+    GURL current;
+    Settings settings;
+    std::vector<Entry> entries;
+    std::string message;
+    std::string ua;
+    std::string profile;
+    std::string Html() const;
+  };
+  void SaveSettings(const Settings& previous);
+  void SaveBookmarks();
+  void SaveHistory();
 
   raw_ptr<BrowserContext> context_ = nullptr;
   base::FilePath dir_;
@@ -103,7 +126,6 @@ class KindleBrowserData {
   std::vector<Entry> history_;  // oldest first
   std::string message_;         // one-shot notice for the next page
   std::string mobile_ua_;
-  GURL last_web_page_;
   base::OneShotTimer save_timer_;
   scoped_refptr<base::SequencedTaskRunner> io_runner_;
 };

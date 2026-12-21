@@ -41,12 +41,19 @@ log() { echo "$(date +%T) run.sh: $*" >> "$LOG"; }
 browser_pid() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null && cat "$PIDFILE"; }
 
 fonts_conf() {
+    # Reuse the aliases until the launcher or the set of font folders changes.
+    dirs=
+    for d in "$DIR/share/fonts" "$KO_DIR/fonts" /mnt/us/fonts /mnt/onboard/fonts \
+             /usr/java/lib/fonts /usr/local/Trolltech/QtEmbedded-4.6.2-arm/lib/fonts; do
+        [ -d "$d" ] && dirs="$dirs<dir>$d</dir>"
+    done
+    conf=$TMP/kobrowser.fonts.conf
+    if [ "$conf" -nt "$0" ] && grep -Fxq "$dirs" "$conf"; then
+        return
+    fi
     {
         echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
-        for d in "$DIR/share/fonts" "$KO_DIR/fonts" /mnt/us/fonts /mnt/onboard/fonts \
-                 /usr/java/lib/fonts /usr/local/Trolltech/QtEmbedded-4.6.2-arm/lib/fonts; do
-            [ -d "$d" ] && echo "<dir>$d</dir>"
-        done
+        echo "$dirs"
         # Generic families -> KOReader's fonts (no system fontconfig rules here,
         # so "sans-serif" would otherwise pick any font, often a serif one).
         for fam in "sans-serif:Noto Sans:FreeSans:Nimbus Sans L" \
@@ -61,7 +68,7 @@ fonts_conf() {
         # No family at all (the browser's toolbar, the keyboard): sans-serif.
         echo '<match target="pattern"><test qual="all" name="family" compare="not_eq"><string>sans-serif</string></test><test qual="all" name="family" compare="not_eq"><string>serif</string></test><test qual="all" name="family" compare="not_eq"><string>monospace</string></test><edit name="family" mode="append_last"><string>sans-serif</string></edit></match>'
         echo "<cachedir>$TMP/kobrowser.fccache</cachedir></fontconfig>"
-    } > "$TMP/kobrowser.fonts.conf"
+    } > "$conf.tmp" && mv "$conf.tmp" "$conf"
 }
 
 # --- system UI handover for `launch` (no KOReader involved) ---------------
@@ -135,7 +142,15 @@ run_browser() {
     : > "$LOG"
     mkdir -p "$PROFILE" "$TMP/kobrowser-cache"
     fonts_conf
-    [ "$DEVICE" = kobo ] && ifconfig lo 127.0.0.1 up 2>/dev/null   # DevTools, local IPC
+    cache_bytes=33554432
+    case $(stat -f -c %T "$TMP/kobrowser-cache" 2>/dev/null) in
+        tmpfs|ramfs) cache_bytes=8388608 ;;
+    esac
+    debug_flags=
+    if [ "${KOBROWSER_DEBUG:-0}" = 1 ]; then
+        [ "$DEVICE" = kobo ] && ifconfig lo 127.0.0.1 up 2>/dev/null
+        debug_flags="--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1"
+    fi
 
     FBINK=$KO_DIR/fbink
     export FONTCONFIG_FILE=$TMP/kobrowser.fonts.conf FBDEV_GRAB_TOUCH=${FBDEV_GRAB_TOUCH-1}
@@ -160,15 +175,15 @@ run_browser() {
     "$DIR/lib/ld-linux-armhf.so.3" --library-path "$DIR/lib" ${KOBROWSER_PRELOAD:+--preload "$KOBROWSER_PRELOAD"} "$DIR/bin/content_shell" \
         --browser-subprocess-path="$DIR/bin/content_shell.sh" \
         --no-zygote --no-sandbox --ozone-platform=fbdev \
-        --user-data-dir="$PROFILE" --disk-cache-dir="$TMP/kobrowser-cache" --disk-cache-size=33554432 \
+        --user-data-dir="$PROFILE" --disk-cache-dir="$TMP/kobrowser-cache" --disk-cache-size="$cache_bytes" \
         --disable-dev-shm-usage \
-        --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
-        --js-flags=--jitless \
+        $debug_flags \
+        --disable-blink-features=CaretBlinking --js-flags=--jitless \
         --disable-gpu --in-process-gpu --disable-gpu-compositing --disable-software-rasterizer \
         --enable-low-end-device-mode --disable-site-isolation-trials --renderer-process-limit=1 \
         --force-device-scale-factor="$SCALE" \
         --disable-background-networking --disable-component-update --mute-audio \
-        --enable-features=NetworkServiceInProcess2 --disable-smooth-scrolling \
+        --disable-features=BackForwardCache --enable-features=NetworkServiceInProcess2 --disable-smooth-scrolling \
         --enable-logging=stderr ${KOBROWSER_FLAGS:-} "$url" >> "$LOG" 2>&1 < /dev/null &
     bpid=$!
     trap 'exit 143' HUP INT TERM

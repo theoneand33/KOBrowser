@@ -26,9 +26,33 @@ bool CheckRow(int width, bool bgra, int r, int g) {
   return gray[0] == 42 && gray[width + 1] == 43;
 }
 
+bool CheckDamage() {
+  uint8_t pixels[131 * 4] = {};
+  uint8_t screen[133] = {};
+  screen[0] = 1;
+  screen[132] = 2;
+  pixels[3] = 255;  // Changing alpha alone cannot change the panel.
+  auto span = ui::UpdateGrayRow(pixels, screen + 1, 131, true);
+  if (span.left != span.right) {
+    return false;
+  }
+  pixels[64 * 4] = 255;
+  pixels[130 * 4 + 2] = 255;
+  span = ui::UpdateGrayRow(pixels, screen + 1, 131, true);
+  if (span.left != 64 || span.right != 131 || screen[65] != 27 ||
+      screen[131] != 76 || screen[0] != 1 || screen[132] != 2) {
+    return false;
+  }
+  span = ui::UpdateGrayRow(pixels, screen + 1, 131, true);
+  return span.left == span.right;
+}
+
 }  // namespace
 
 int main() {
+  if (!CheckDamage()) {
+    return 1;
+  }
   for (int bgra = 0; bgra <= 1; ++bgra) {
     // Narrow rectangles, vector boundaries and all possible scalar tails.
     for (int width = 0; width <= 33; ++width) {

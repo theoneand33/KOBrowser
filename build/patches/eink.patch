@@ -1,0 +1,174 @@
+diff --git a/cc/tiles/image_decode_cache_utils.cc b/cc/tiles/image_decode_cache_utils.cc
+index f586a200..8a8463c8 100644
+--- a/cc/tiles/image_decode_cache_utils.cc
++++ b/cc/tiles/image_decode_cache_utils.cc
+@@ -43,3 +43,3 @@ size_t ImageDecodeCacheUtils::GetWorkingSetBytesForImageDecode(
+     if (using_low_memory_policy) {
+-      decoded_image_working_set_budget = base::MiB(32);
++      decoded_image_working_set_budget = base::MiB(12);
+     } else if (base::SysInfo::AmountOfTotalPhysicalMemory() >=
+diff --git a/content/shell/BUILD.gn b/content/shell/BUILD.gn
+index 8b637148..82e4e04f 100644
+--- a/content/shell/BUILD.gn
++++ b/content/shell/BUILD.gn
+@@ -467,2 +467,3 @@ static_library("content_shell_lib") {
+         "browser/shell_web_contents_view_delegate_views.cc",
++        "browser/reading.h",
+       ]
+@@ -471,2 +472,3 @@ static_library("content_shell_lib") {
+         "//ui/color:color_headers",
++        "//ui/ozone/platform/fbdev:eink_activity",
+         "//ui/resources",
+diff --git a/content/shell/browser/shell.cc b/content/shell/browser/shell.cc
+index df6d0a77..441c65fa 100644
+--- a/content/shell/browser/shell.cc
++++ b/content/shell/browser/shell.cc
+@@ -64,2 +64,4 @@ base::OnceClosure& GetMainMessageLoopQuitClosure() {
+
++// One full-screen popup and its opener fit the e-reader memory budget.
++constexpr size_t kMaxWindows = 2;
+ constexpr int kDefaultTestWindowWidthDip = 800;
+@@ -317,2 +319,8 @@ WebContents* Shell::AddNewContents(
+     bool* was_blocked) {
++  if (windows_.size() >= kMaxWindows) {
++    if (was_blocked) {
++      *was_blocked = true;
++    }
++    return nullptr;
++  }
+ #if !BUILDFLAG(IS_ANDROID)
+@@ -449,2 +457,6 @@ WebContents* Shell::OpenURLFromTab(
+     case WindowOpenDisposition::kNewForegroundTab: {
++      if (windows_.size() >= kMaxWindows) {
++        target = source;
++        break;
++      }
+       Shell* new_window =
+diff --git a/content/shell/browser/shell_content_browser_client.cc b/content/shell/browser/shell_content_browser_client.cc
+index 99491450..88c5c0d1 100644
+--- a/content/shell/browser/shell_content_browser_client.cc
++++ b/content/shell/browser/shell_content_browser_client.cc
+@@ -69,2 +69,3 @@
+ #include "content/shell/browser/shell_browser_main_parts.h"
++#include "content/shell/browser/kindle_browser_data.h"
+ #include "content/shell/browser/shell_devtools_manager_delegate.h"
+@@ -582,2 +583,4 @@ void ShellContentBrowserClient::OverrideWebPreferences(
+     blink::web_pref::WebPreferences* prefs) {
++  KindleBrowserData::Get()->ConfigurePreferences(
++      web_contents->GetVisibleURL(), *prefs);
+   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
+@@ -883,2 +886,7 @@ void ShellContentBrowserClient::ConfigureNetworkContextParamsForShell(
+   context_params->accept_language = GetAcceptLangs(context);
++  int cache_bytes = 0;
++  if (base::StringToInt(base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
++          "disk-cache-size"), &cache_bytes) && cache_bytes > 0) {
++    context_params->http_cache_max_size = cache_bytes;
++  }
+   context_params->enable_zstd = true;
+diff --git a/content/shell/browser/shell_devtools_manager_delegate.cc b/content/shell/browser/shell_devtools_manager_delegate.cc
+index 856b49d3..316d794b 100644
+--- a/content/shell/browser/shell_devtools_manager_delegate.cc
++++ b/content/shell/browser/shell_devtools_manager_delegate.cc
+@@ -168,8 +168,8 @@ void ShellDevToolsManagerDelegate::StartHttpHandler(
+     BrowserContext* browser_context) {
+-  std::string frontend_url;
+-  DevToolsAgentHost::StartRemoteDebuggingServer(
+-      CreateSocketFactory(), browser_context->GetPath(), base::FilePath());
+-
+   const base::CommandLine& command_line =
+       *base::CommandLine::ForCurrentProcess();
++  if (command_line.HasSwitch(switches::kRemoteDebuggingPort)) {
++    DevToolsAgentHost::StartRemoteDebuggingServer(
++        CreateSocketFactory(), browser_context->GetPath(), base::FilePath());
++  }
+   if (command_line.HasSwitch(switches::kRemoteDebuggingPipe))
+diff --git a/third_party/blink/renderer/core/css/resolver/style_resolver.cc b/third_party/blink/renderer/core/css/resolver/style_resolver.cc
+index 68c6d7fa..310162eb 100644
+--- a/third_party/blink/renderer/core/css/resolver/style_resolver.cc
++++ b/third_party/blink/renderer/core/css/resolver/style_resolver.cc
+@@ -2817,3 +2817,8 @@ bool StyleResolver::ApplyAnimatedStyle(
+
+-  if (!HasAnimationsOrTransitions(state)) {
++  // Suppress new CSS motion but keep sampling existing script animations.
++  const Settings* settings = GetDocument().GetSettings();
++  const bool trigger = state.CanTriggerAnimations() &&
++                       !(settings && settings->GetPrefersReducedMotion());
++  if ((!trigger && !animating_element->HasAnimations()) ||
++      !HasAnimationsOrTransitions(state)) {
+     return false;
+@@ -2839,6 +2844,6 @@ bool StyleResolver::ApplyAnimatedStyle(
+       state.StyleBuilder(), state.ParentStyle(), this,
+-      state.CanTriggerAnimations());
++      trigger);
+   CSSAnimations::CalculateTransitionUpdate(
+       state.AnimationUpdate(), *animating_element, state.StyleBuilder(),
+-      state.OldStyle(), style_recalc_context, state.CanTriggerAnimations());
++      state.OldStyle(), style_recalc_context, trigger);
+
+diff --git a/third_party/blink/renderer/core/html/parser/html_preload_scanner.cc b/third_party/blink/renderer/core/html/parser/html_preload_scanner.cc
+index acfcc062..94c668ac 100644
+--- a/third_party/blink/renderer/core/html/parser/html_preload_scanner.cc
++++ b/third_party/blink/renderer/core/html/parser/html_preload_scanner.cc
+@@ -50,2 +50,3 @@
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
++#include "third_party/blink/renderer/platform/network/network_state_notifier.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+@@ -716,3 +717,6 @@ class TokenPreloadScanner::StartTagScanner {
+
+-    return loading_attr_value_ == LoadingAttributeValue::kLazy;
++    // Match LazyImageHelper so speculative loads don't defeat Lite Mode.
++    return loading_attr_value_ == LoadingAttributeValue::kLazy ||
++           (loading_attr_value_ == LoadingAttributeValue::kAuto &&
++            GetNetworkStateNotifier().SaveDataEnabled());
+   }
+diff --git a/third_party/blink/renderer/core/loader/frame_fetch_context.cc b/third_party/blink/renderer/core/loader/frame_fetch_context.cc
+index 17fce4d9..2eb4e0f3 100644
+--- a/third_party/blink/renderer/core/loader/frame_fetch_context.cc
++++ b/third_party/blink/renderer/core/loader/frame_fetch_context.cc
+@@ -131,2 +131,3 @@ BASE_FEATURE(kFastMemoryCacheWithDevTools, base::FEATURE_ENABLED_BY_DEFAULT);
+ #include "third_party/blink/renderer/platform/network/network_state_notifier.h"
++#include "url/gurl.h"
+ #include "third_party/blink/renderer/platform/network/network_utils.h"
+@@ -1479,2 +1480,16 @@ std::optional<ResourceRequestBlockedReason> FrameFetchContext::CanRequest(
+   }
++  // Restrict Lite Mode to known third-party advertising and analytics hosts.
++  // DomainIs matches whole DNS labels, including their subdomains.
++  if (GetNetworkStateNotifier().SaveDataEnabled() && url.ProtocolIsInHttpFamily()) {
++    const GURL target(url);
++    for (const char* domain : {"doubleclick.net", "googlesyndication.com",
++                               "googleadservices.com", "google-analytics.com",
++                               "googletagmanager.com", "scorecardresearch.com",
++                               "adnxs.com", "adsrvr.org", "hotjar.com",
++                               "connect.facebook.net"}) {
++      if (target.DomainIs(domain) && !GetSiteForCookies().IsFirstParty(target)) {
++        return ResourceRequestBlockedReason::kOther;
++      }
++    }
++  }
+   if (!resource_request.Url().IsValid()) {
+diff --git a/third_party/blink/renderer/core/loader/lazy_image_helper.cc b/third_party/blink/renderer/core/loader/lazy_image_helper.cc
+index 3a8f6847..b8f07b83 100644
+--- a/third_party/blink/renderer/core/loader/lazy_image_helper.cc
++++ b/third_party/blink/renderer/core/loader/lazy_image_helper.cc
+@@ -16,2 +16,3 @@
+ #include "third_party/blink/renderer/core/html/media/lazy_load_media_observer.h"
++#include "third_party/blink/renderer/platform/network/network_state_notifier.h"
+
+@@ -70,3 +71,4 @@ bool LazyImageHelper::ShouldDeferImageLoad(LocalFrame& frame,
+
+-  if (loading_attr != LoadingAttributeValue::kLazy) {
++  if (loading_attr != LoadingAttributeValue::kLazy &&
++      !GetNetworkStateNotifier().SaveDataEnabled()) {
+     return false;
+diff --git a/ui/views/controls/textfield/textfield.cc b/ui/views/controls/textfield/textfield.cc
+index 98f9190d..1bf64c1f 100644
+--- a/ui/views/controls/textfield/textfield.cc
++++ b/ui/views/controls/textfield/textfield.cc
+@@ -3285,5 +3285,4 @@ int Textfield::CharsToDips(int width_in_chars) const {
+ bool Textfield::ShouldBlinkCursor() const {
+-  return ShouldShowCursor() && !ui::NativeTheme::GetInstanceForNativeUi()
+-                                    ->caret_blink_interval()
+-                                    .is_zero();
++  // A steady caret avoids continuous e-ink refreshes while editing the URL.
++  return false;
+ }

@@ -6,6 +6,7 @@
 #define UI_OZONE_PLATFORM_FBDEV_FBDEV_GRAYSCALE_H_
 
 #include <stdint.h>
+#include <string.h>
 
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
@@ -38,6 +39,33 @@ inline void ConvertToGray(const uint8_t* src,
     const uint8_t b = bgra ? src[0] : src[2];
     *dst = (r * red + src[1] * green + b * blue) >> 8;
   }
+}
+
+// Compare in small blocks to bound scratch space and avoid a second screen
+// buffer. Return a half-open changed span, or an empty span for identical gray.
+struct GraySpan {
+  int left;
+  int right;
+};
+
+inline GraySpan UpdateGrayRow(const uint8_t* src, uint8_t* dst, int width,
+                              bool bgra) {
+  constexpr int block = 64;
+  uint8_t gray[block];
+  GraySpan changed{0, 0};
+  for (int x = 0; x < width; x += block) {
+    const int count = width - x < block ? width - x : block;
+    ConvertToGray(src + x * 4, gray, count, bgra);
+    if (memcmp(gray, dst + x, count) == 0) {
+      continue;
+    }
+    memcpy(dst + x, gray, count);
+    if (!changed.right) {
+      changed.left = x;
+    }
+    changed.right = x + count;
+  }
+  return changed;
 }
 
 }  // namespace ui

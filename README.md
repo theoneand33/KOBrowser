@@ -19,13 +19,19 @@ NickelMenu.
 * **Modern web**: current Chromium, so sites that need a modern browser work.
 * **Draws directly to the e-ink framebuffer**: no X server, no Amazon or
   Kobo browser underneath. Screen updates go through
-  [FBInk](https://github.com/NiLuJe/FBInk), one at a time with the REAGL
-  waveform, plus a clean-up refresh when the screen settles.
-* **Toolbar**: back, forward, address/search box, reload, menu, exit.
+  [FBInk](https://github.com/NiLuJe/FBInk), one at a time. The waveform changes
+  during loading and scrolling, with a clean-up refresh when the screen settles.
+* **Toolbar**: back, forward, address/search box, page up and down,
+  reload, menu, exit.
 * **Menu**: browser settings, bookmarks, bookmark this page, history, about,
   legal.
 * **Settings**: home page, text size (100-200%), JavaScript on/off, images
-  on/off, mobile or desktop sites, clear cookies and cache, clear history.
+  on/off globally or per site, mobile or desktop sites, clear cookies and
+  cache, clear history.
+* **Lite Mode** (optional): use local fonts, defer off-screen images and block
+  requests to common third-party advertising and tracking domains.
+* **Reader mode**: display the article as plain text. Select it again to return
+  to the original page.
 * **On-screen keyboard**: opens for any text field (web pages and the address
   box).
 * **Several ways to start it**:
@@ -82,6 +88,10 @@ Restart KOReader once so it loads the plugin.
     the library, or KUAL → **KOBrowser**.
 * **Type an address**: tap the address box and type a web address, or words
   to search.
+* **Turn pages**: tap the up or down chevron to move by 90% of a screen.
+* **Site settings**: open a site, choose **Menu → Browser settings**, check
+  **Use separate settings for this site**, choose JavaScript and images, then
+  tap **Save**. Uncheck the box and save to return to the global settings.
 * **Popup windows**: a link that opens a new window covers the page; **←**
   on its first page closes it.
 * **Exit**: **✕** returns you to where you started.

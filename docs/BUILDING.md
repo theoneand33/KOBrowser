@@ -78,10 +78,12 @@ All changes are applied by scripts that are safe to run again:
 | `ui/events/ozone/evdev/event_device_info.cc` | treat multitouch-only panels (e.g. Kindle Paperwhite's) as touchscreens | same |
 | `content/shell/browser/shell_platform_delegate_views.cc` | replaced: the e-reader toolbar and menu | `build/kindle-shell/apply.sh` |
 | `content/shell/browser/kindle_browser_data.{h,cc}` (new), `content/shell/BUILD.gn` | bookmarks, history, settings and their pages | same |
+| `content/shell/browser/reading.h` (new) | reader and page turns | same |
+| Chromium shell, Blink, Views and cc | cache limits, popup handling, motion and Lite Mode | `build/patches/eink.patch` |
 | `base/allocator/partition_allocator/.../page_allocator_internals_posix.h` | works on kernels built without `madvise()` (Kobo Libra 2) | `build/patches/apply_pa_no_madvise.py` |
 | `.gn`, `kindle_root/BUILD.gn` (new) | a build graph rooted at `content_shell` only (avoids `//chrome`) | `build/build.sh gen` |
 
-To undo everything: `git -C src checkout . && git -C src clean -fd ui/ozone/platform/fbdev kindle_root content/shell/browser/kindle_browser_data.*`.
+To undo everything: `git -C src checkout . && git -C src clean -fd ui/ozone/platform/fbdev kindle_root content/shell/browser/kindle_browser_data.* content/shell/browser/reading.h`.
 
 ## Development loop
 
@@ -112,7 +114,8 @@ they are used as they are.
 Useful while developing:
 
 * **Log**: `/tmp/kobrowser.log` (Kobo), `/var/tmp/kobrowser.log` (Kindle).
-* **DevTools**: the browser listens on `127.0.0.1:9222` on the device. Tunnel it
+* **DevTools**: set `KOBROWSER_DEBUG=1` when launching the browser to listen
+  on `127.0.0.1:9222` on the device. Tunnel it
   with `ssh -L 9222:127.0.0.1:9222 root@<device>`, then open
   `http://localhost:9222` on your computer.
 * **Input log**: `FBDEV_DEBUG_INPUT=1` logs every touch event reaching the
@@ -147,6 +150,8 @@ sh build/eink/build.sh ~/chromium-kindle/FBInk ~/chromium-kindle/src build/eink/
 Two GitHub Actions workflows live in `.github/workflows/`:
 
 * **`ci.yml`** runs on every push and pull request, in a few minutes:
+  * tests frame pacing, waveform selection and grayscale damage. Runs the
+    launcher and reader tests with Bun and headless Chrome.
   * builds libeink for Kobo and Kindle from FBInk source with a standard ARM
     cross-compiler, and checks its exported functions;
   * checks the shell scripts (shellcheck), the KOReader plugin's Lua syntax, the

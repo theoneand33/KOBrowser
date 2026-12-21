@@ -28,16 +28,20 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/values.h"
 #include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
 #include "content/public/browser/context_factory.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
+#include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "content/public/common/isolated_world_ids.h"
 #include "content/shell/browser/kindle_browser_data.h"
+#include "content/shell/browser/reading.h"
 #include "content/shell/browser/shell.h"
 #include "content/shell/browser/shell_platform_delegate.h"
 #include "net/base/url_util.h"
@@ -60,6 +64,7 @@
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/range/range.h"
+#include "ui/ozone/platform/fbdev/eink_activity.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
@@ -121,7 +126,8 @@ class TabObserver : public WebContentsObserver {
         blink::UserAgentOverride::UserAgentOnly(
             KindleBrowserData::Get()->MobileUserAgent()),
         false);
-    KindleBrowserData::Get()->ApplyWebPreferences(web_contents);
+    KindleBrowserData::Get()->ApplyWebPreferences(
+        web_contents, web_contents->GetLastCommittedURL());
   }
 
   void DidStartNavigation(NavigationHandle* handle) override {
@@ -129,11 +135,21 @@ class TabObserver : public WebContentsObserver {
       handle->SetIsOverridingUserAgent(
           KindleBrowserData::Get()->settings().mobile);
       // (Preferences may have been recomputed since.)
-      KindleBrowserData::Get()->ApplyWebPreferences(web_contents());
+      KindleBrowserData::Get()->ApplyWebPreferences(web_contents(), handle->GetURL());
+    }
+  }
+
+  void DidRedirectNavigation(NavigationHandle* handle) override {
+    if (handle->IsInPrimaryMainFrame()) {
+      KindleBrowserData::Get()->ApplyWebPreferences(web_contents(), handle->GetURL());
     }
   }
 
   void DidFinishNavigation(NavigationHandle* handle) override {
+    if (handle->IsInPrimaryMainFrame() && !handle->IsSameDocument()) {
+      KindleBrowserData::Get()->ApplyWebPreferences(
+          web_contents(), web_contents()->GetLastCommittedURL());
+    }
     if (handle->IsInPrimaryMainFrame() && handle->HasCommitted() &&
         !handle->IsSameDocument() && !handle->IsErrorPage()) {
       KindleBrowserData::Get()->HandleNavigation(web_contents(),
@@ -160,7 +176,7 @@ class IconButton : public views::Button {
   METADATA_HEADER(IconButton, views::Button)
 
  public:
-  enum class Icon { kBack, kForward, kReload, kStop, kMenu, kExit };
+  enum class Icon { kBack, kForward, kPageUp, kPageDown, kReload, kStop, kMenu, kExit };
 
   IconButton(Icon icon, const std::u16string& name, PressedCallback callback)
       : views::Button(std::move(callback)), icon_(icon) {
@@ -214,6 +230,13 @@ class IconButton : public views::Button {
         line(1, 0, 0.2f, -0.8f);
         line(1, 0, 0.2f, 0.8f);
         break;
+      case Icon::kPageUp:
+      case Icon::kPageDown: {
+        const int sign = icon_ == Icon::kPageDown ? 1 : -1;
+        line(-0.85f, -0.4f * sign, 0, 0.45f * sign);
+        line(0, 0.45f * sign, 0.85f, -0.4f * sign);
+        break;
+      }
       case Icon::kReload: {
         // Circle open at the top right, arrowhead at its end.
         const float r = 0.9f * h;
@@ -487,6 +510,7 @@ enum MenuCommand {
   kCmdBookmarks,
   kCmdToggleBookmark,
   kCmdHistory,
+  kCmdReader,
   kCmdAbout,
   kCmdLegal,
 };
@@ -550,12 +574,26 @@ class ShellView : public views::BoxLayoutView,
     forward_button_->SetEnabled(c.CanGoForward());
   }
 
-  void SetIsLoading(bool loading) {}
+  void SetIsLoading(bool loading) {
+    if (!Shell::windows().empty() && Shell::windows().back() == shell_.get()) {
+      ui::eink_activity.SetLoading(loading);
+    }
+  }
 
  private:
   bool IsPopup() const {
     const auto& windows = Shell::windows();
     return !windows.empty() && windows.front() != shell_.get();
+  }
+
+  void RunReadingScript(const std::u16string& script) {
+    shell_->web_contents()->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
+        script, {}, ISOLATED_WORLD_ID_CONTENT_END);
+  }
+
+  void TurnPage(bool forward) {
+    ui::eink_activity.Scroll();
+    RunReadingScript(std::u16string(kTurnPage) + (forward ? u"(1)" : u"(-1)"));
   }
 
   void GoBack() {
@@ -611,6 +649,7 @@ class ShellView : public views::BoxLayoutView,
                                                      : u"Bookmark this page",
          web_page},
         {kCmdHistory, u"History"},
+        {kCmdReader, u"Reader mode", web_page},
         {kCmdAbout, u"About this browser", true, true},
         {kCmdLegal, u"Legal"},
     };
@@ -628,7 +667,7 @@ class ShellView : public views::BoxLayoutView,
     KindleBrowserData* data = KindleBrowserData::Get();
     WebContents* contents = shell_->web_contents();
     const GURL current = contents->GetLastCommittedURL();
-    auto show = [&](Page page) { shell_->LoadURL(data->ShowPage(page, current)); };
+    auto show = [&](Page page) { data->ShowPage(contents, page); };
     switch (id) {
       case kCmdSettings:
         show(Page::kSettings);
@@ -638,6 +677,9 @@ class ShellView : public views::BoxLayoutView,
         break;
       case kCmdToggleBookmark:
         data->ToggleBookmark(current, contents->GetTitle());
+        break;
+      case kCmdReader:
+        RunReadingScript(kToggleReader);
         break;
       case kCmdHistory:
         show(Page::kHistory);
@@ -693,6 +735,12 @@ class ShellView : public views::BoxLayoutView,
                                  views::MinimumFlexSizeRule::kScaleToMinimum,
                                  views::MaximumFlexSizeRule::kUnbounded));
 
+    toolbar->AddChildView(std::make_unique<IconButton>(
+        Icon::kPageUp, u"Page up",
+        base::BindRepeating(&ShellView::TurnPage, base::Unretained(this), false)));
+    toolbar->AddChildView(std::make_unique<IconButton>(
+        Icon::kPageDown, u"Page down",
+        base::BindRepeating(&ShellView::TurnPage, base::Unretained(this), true)));
     reload_button_ = toolbar->AddChildView(std::make_unique<IconButton>(
         Icon::kReload, u"Reload",
         base::BindRepeating(&ShellView::ReloadOrStop, base::Unretained(this))));
@@ -853,6 +901,14 @@ gfx::NativeWindow ShellPlatformDelegate::GetNativeWindow(Shell* shell) {
 void ShellPlatformDelegate::CleanUp(Shell* shell) {
   DCHECK(shell_data_map_.contains(shell));
   shell_data_map_.erase(shell);
+  // Shell removes itself from windows() after CleanUp.
+  const auto& windows = Shell::windows();
+  if (windows.size() > 1 && windows.back() == shell) {
+    Shell* previous = windows[windows.size() - 2];
+    shell_data_map_.at(previous).window_widget->Show();
+    previous->web_contents()->WasShown();  // Also thaws a frozen page.
+    ui::eink_activity.SetLoading(previous->web_contents()->IsLoading());
+  }
 }
 
 void ShellPlatformDelegate::SetContents(Shell* shell) {
@@ -872,6 +928,14 @@ void ShellPlatformDelegate::SetContents(Shell* shell) {
   views::WebContentsSetBackgroundColor::CreateForWebContentsWithColor(
       shell->web_contents(), kPaper);
 
+  const auto& windows = Shell::windows();
+  if (windows.size() > 1 && windows.back() == shell) {
+    Shell* previous = windows[windows.size() - 2];
+    shell_data_map_.at(previous).window_widget->Hide();
+    previous->web_contents()->WasHidden();
+    previous->web_contents()->SetPageFrozen(true);
+  }
+  ui::eink_activity.SetLoading(shell->web_contents()->IsLoading());
   shell_data.window_widget->GetNativeWindow()->GetHost()->Show();
   shell_data.window_widget->Show();
 }

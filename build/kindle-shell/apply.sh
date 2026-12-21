@@ -7,7 +7,7 @@ set -eu
 SRC=${1:?usage: apply.sh <chromium src>}
 HERE=$(cd "$(dirname "$0")" && pwd)
 
-for f in shell_platform_delegate_views.cc kindle_browser_data.cc kindle_browser_data.h; do
+for f in shell_platform_delegate_views.cc kindle_browser_data.cc kindle_browser_data.h reading.h; do
     cmp -s "$HERE/content/shell/browser/$f" "$SRC/content/shell/browser/$f" ||
         cp "$HERE/content/shell/browser/$f" "$SRC/content/shell/browser/$f"
 done
@@ -24,3 +24,9 @@ s = s.replace(anchor, anchor + '        "browser/kindle_browser_data.cc",\n'
                                '        "browser/kindle_browser_data.h",\n')
 open(p, "w").write(s)
 PY
+
+# Apply the Chromium changes to either a fresh or previously patched checkout.
+patch=$HERE/../patches/eink.patch
+if ! git -C "$SRC" apply --reverse --check "$patch" 2>/dev/null; then
+    git -C "$SRC" apply "$patch"
+fi

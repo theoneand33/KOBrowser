@@ -37,6 +37,8 @@ jobs:
       - name: Test grayscale conversion on the host and emulated ARM
         working-directory: build/ozone-fbdev
         run: |
+          g++ -std=c++20 -O3 -I. tests/activity_test.cc -o /tmp/activity
+          /tmp/activity
           g++ -O3 -I. tests/grayscale_test.cc -o /tmp/grayscale
           /tmp/grayscale
           arm-linux-gnueabihf-g++ -O3 -mfpu=neon -static -I. tests/grayscale_test.cc -o /tmp/grayscale-arm
@@ -64,6 +66,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Test the launcher and reader offline
+        run: bun test package/tests build/kindle-shell/tests
       - name: Install LuaJIT
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends luajit
       - name: Shell scripts

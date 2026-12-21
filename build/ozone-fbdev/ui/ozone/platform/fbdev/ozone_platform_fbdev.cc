@@ -60,6 +60,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/ozone/common/bitmap_cursor_factory.h"
 #include "ui/ozone/common/stub_overlay_manager.h"
+#include "ui/ozone/platform/fbdev/eink_activity.h"
 #include "ui/ozone/platform/fbdev/fbdev_bar.h"
 #include "ui/ozone/platform/fbdev/fbdev_keyboard.h"
 #include "ui/ozone/platform/fbdev/fbdev_surface_factory.h"
@@ -287,6 +288,10 @@ class FbdevWindow : public HeadlessWindow, public PlatformEventDispatcher {
           (FbdevBar::Get()->HandleEvent(event->type(), screen) ||
            FbdevKeyboard::Get()->HandleEvent(event->type(), screen))) {
         return POST_DISPATCH_STOP_PROPAGATION;
+      }
+      if (event->type() == EventType::kTouchMoved ||
+          event->type() == EventType::kMousewheel) {
+        eink_activity.Scroll();
       }
       const gfx::Point origin = GetBoundsInPixels().origin();
       located->set_root_location_f(screen);

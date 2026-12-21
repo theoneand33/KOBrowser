@@ -103,9 +103,22 @@ std::string ReadFile(const base::FilePath& path) {
   return s;
 }
 
-void WriteFile(const base::FilePath& path, const std::string& data) {
+bool WriteFile(const base::FilePath& path, const std::string& data) {
   base::CreateDirectory(path.DirName());
-  base::ImportantFileWriter::WriteFileAtomically(path, data);
+  return base::ImportantFileWriter::WriteFileAtomically(path, data);
+}
+
+// A settings form belongs to the page in this window's history. A popup
+// can have a different host from its opener.
+GURL SettingsTarget(WebContents* contents) {
+  auto& controller = contents->GetController();
+  for (int i = controller.GetLastCommittedEntryIndex(); i >= 0; --i) {
+    const auto& url = controller.GetEntryAtIndex(i)->GetURL();
+    if (url.SchemeIsHTTPOrHTTPS()) {
+      return url;
+    }
+  }
+  return GURL();
 }
 
 double Now() {
@@ -136,6 +149,9 @@ li a.go { flex: 1; min-width: 0; display: block; padding: 12px 0; text-decoratio
 .msg { border: 2px solid #000; padding: 10px 12px; margin: 10px 0; font-weight: bold; }
 .note { font-size: 14px; margin: 2px 0 8px; }
 label { display: block; padding: 9px 0; }
+.site-options { margin-left: 36px; }
+form:not(:has(input[name=custom]:checked)) .site-options { display: none; }
+input { accent-color: #000; }
 input[type=radio], input[type=checkbox] { width: 24px; height: 24px; vertical-align: middle; margin: 0 12px 0 0; }
 input[type=text] { font: inherit; width: 100%; box-sizing: border-box; padding: 9px; border: 2px solid #000; border-radius: 4px; }
 p { line-height: 1.4; }
@@ -268,6 +284,16 @@ void KindleBrowserData::Load() {
     settings_.mobile = d->FindBool("mobile").value_or(true);
     settings_.javascript = d->FindBool("javascript").value_or(true);
     settings_.images = d->FindBool("images").value_or(true);
+    settings_.lite = d->FindBool("lite").value_or(false);
+    if (const auto* sites = d->FindDict("sites")) {
+      for (auto [host, value] : *sites) {
+        if (const auto* site = value.GetIfDict()) {
+          settings_.sites[std::string(host)] = {
+              site->FindBool("javascript").value_or(true),
+              site->FindBool("images").value_or(true)};
+        }
+      }
+    }
   }
   if (auto l = base::JSONReader::ReadList(
           ReadFile(dir_.AppendASCII("bookmarks.json")), base::JSON_PARSE_RFC)) {
@@ -281,38 +307,60 @@ void KindleBrowserData::Load() {
 
 void KindleBrowserData::ScheduleSave() {
   save_timer_.Start(FROM_HERE, kSaveDelay,
-                    base::BindOnce(&KindleBrowserData::SaveNow,
+                    base::BindOnce(&KindleBrowserData::SaveHistory,
                                    base::Unretained(this)));
 }
 
-void KindleBrowserData::SaveNow() {
-  if (!context_) {
+void KindleBrowserData::SaveSettings(const Settings& previous) {
+  if (settings_ == previous) {
     return;
   }
-  save_timer_.Stop();
   base::DictValue settings;
   settings.Set("home", settings_.home);
   settings.Set("zoom", settings_.zoom);
   settings.Set("mobile", settings_.mobile);
   settings.Set("javascript", settings_.javascript);
   settings.Set("images", settings_.images);
-  std::vector<std::pair<std::string, std::string>> files = {
-      {"settings.json", ToJson(settings)},
-      {"bookmarks.json", ToJson(EntriesToList(bookmarks_))},
-      {"history.json", ToJson(EntriesToList(history_))},
-      // Read by run.sh when started without a URL.
-      {"home.txt", settings_.home},
-  };
-  for (auto& [name, data] : files) {
-    io_runner_->PostTask(FROM_HERE, base::BindOnce(&WriteFile,
-                                                   dir_.AppendASCII(name),
-                                                   std::move(data)));
+  settings.Set("lite", settings_.lite);
+  base::DictValue sites;
+  for (const auto& [host, site] : settings_.sites) {
+    sites.Set(host, base::DictValue()
+                        .Set("javascript", site.javascript)
+                        .Set("images", site.images));
   }
+  settings.Set("sites", std::move(sites));
+  auto save = [](base::FilePath path, std::string data) {
+    WriteFile(path, data);
+  };
+  io_runner_->PostTask(FROM_HERE, base::BindOnce(save,
+      dir_.AppendASCII("settings.json"), ToJson(settings)));
+  if (settings_.home != previous.home) {
+    io_runner_->PostTask(FROM_HERE, base::BindOnce(save,
+        dir_.AppendASCII("home.txt"), settings_.home));
+  }
+}
+
+namespace {
+void SaveEntries(const base::FilePath& path,
+                 std::vector<KindleBrowserData::Entry> entries) {
+  WriteFile(path, ToJson(EntriesToList(entries)));
+}
+}  // namespace
+
+void KindleBrowserData::SaveBookmarks() {
+  io_runner_->PostTask(FROM_HERE, base::BindOnce(&SaveEntries,
+      dir_.AppendASCII("bookmarks.json"), bookmarks_));
+}
+
+void KindleBrowserData::SaveHistory() {
+  save_timer_.Stop();
+  io_runner_->PostTask(FROM_HERE, base::BindOnce(&SaveEntries,
+      dir_.AppendASCII("history.json"), history_));
 }
 
 void KindleBrowserData::Flush() {
   if (save_timer_.IsRunning()) {
-    SaveNow();
+    SaveHistory();
   }
 }
 
@@ -388,7 +436,7 @@ void KindleBrowserData::ToggleBookmark(const GURL& url,
   } else {
     bookmarks_.push_back({url, title, Now()});
   }
-  SaveNow();
+  SaveBookmarks();
 }
 
 bool KindleBrowserData::IsOwnPage(const GURL& url) const {
@@ -397,28 +445,28 @@ bool KindleBrowserData::IsOwnPage(const GURL& url) const {
          dir_.AppendASCII("pages").IsParent(path);
 }
 
-std::string KindleBrowserData::PageHtml(Page page, const GURL& current) {
+std::string KindleBrowserData::PageData::Html() const {
   static constexpr const char* kTitles[] = {
       "Bookmarks", "History", "Browser settings", "About this browser",
       "Legal"};
   const char* title = kTitles[static_cast<int>(page)];
   std::string h = std::string(kStyle) + "<title>" + title + "</title>\n<h1>" +
                   title + "</h1>\n";
-  if (!message_.empty()) {
-    h += "<div class=\"msg\">" + Esc(std::exchange(message_, std::string())) +
+  if (!message.empty()) {
+    h += "<div class=\"msg\">" + Esc(message) +
          "</div>\n";
   }
 
   switch (page) {
     case Page::kBookmarks:
-      if (bookmarks_.empty()) {
+      if (entries.empty()) {
         h += "<p>No bookmarks yet. To add one, open a page, tap the menu "
              "button and choose <b>Bookmark this page</b>.</p>";
         break;
       }
       h += "<ul>\n";
-      for (size_t i = bookmarks_.size(); i-- > 0;) {
-        h += EntryRow(bookmarks_[i], "<a class=\"x\" href=\"bookmarks.html?del=" +
+      for (size_t i = entries.size(); i-- > 0;) {
+        h += EntryRow(entries[i], "<a class=\"x\" href=\"bookmarks.html?del=" +
                                          base::NumberToString(i) +
                                          "\">Remove</a>");
       }
@@ -426,15 +474,15 @@ std::string KindleBrowserData::PageHtml(Page page, const GURL& current) {
       break;
 
     case Page::kHistory: {
-      if (history_.empty()) {
+      if (entries.empty()) {
         h += "<p>No pages visited yet.</p>";
         break;
       }
       h += "<a class=\"btn\" href=\"history.html?clear=1\">Clear history</a>\n";
       std::string day;
-      for (size_t i = history_.size(); i-- > 0;) {
+      for (size_t i = entries.size(); i-- > 0;) {
         const base::Time t =
-            base::Time::FromSecondsSinceUnixEpoch(history_[i].time);
+            base::Time::FromSecondsSinceUnixEpoch(entries[i].time);
         const std::string label = DayLabel(t);
         if (label != day) {
           h += (day.empty() ? "" : "</ul>\n") +
@@ -443,7 +491,7 @@ std::string KindleBrowserData::PageHtml(Page page, const GURL& current) {
         }
         base::Time::Exploded e;
         t.LocalExplode(&e);
-        h += EntryRow(history_[i],
+        h += EntryRow(entries[i],
                       base::StringPrintf("<span class=\"when\">%02d:%02d</span>",
                                          e.hour, e.minute));
       }
@@ -457,7 +505,7 @@ std::string KindleBrowserData::PageHtml(Page page, const GURL& current) {
            "<h2>Home page</h2>\n"
            "<input type=\"text\" name=\"home\" inputmode=\"url\" "
            "autocomplete=\"off\" value=\"" +
-           Esc(settings_.home) + "\">\n";
+           Esc(settings.home) + "\">\n";
       if (current.SchemeIsHTTPOrHTTPS()) {
         h += "<p class=\"note\">The page you were on: " + Esc(current.spec()) +
              "</p><a class=\"btn\" href=\"settings.html?usecurrent=1\">Use "
@@ -465,18 +513,30 @@ std::string KindleBrowserData::PageHtml(Page page, const GURL& current) {
       }
       h += "<h2>Text size</h2>\n";
       for (int z : {100, 125, 150, 175, 200}) {
-        h += Radio("zoom", base::NumberToString(z), z == settings_.zoom,
+        h += Radio("zoom", base::NumberToString(z), z == settings.zoom,
                    base::NumberToString(z) + "%" +
                        (z == 100 ? " (normal)" : ""));
       }
       h += "<h2>Pages</h2>\n" +
-           Checkbox("js", settings_.javascript, "JavaScript") +
+           Checkbox("js", settings.javascript, "JavaScript") +
            "<p class=\"note\">Off: faster, but many sites stop working.</p>\n" +
-           Checkbox("img", settings_.images, "Show images") +
-           "<h2>Websites</h2>\n" +
-           Radio("ua", "mobile", settings_.mobile,
+           Checkbox("img", settings.images, "Show images") +
+           Checkbox("lite", settings.lite, "Lite Mode") +
+           "<p class=\"note\">Load images near the screen, use local fonts and "
+           "block common third-party ads and trackers.</p>\n";
+      if (current.SchemeIsHTTPOrHTTPS()) {
+        const auto site = settings.For(current);
+        h += "<h2>" + Esc(current.host()) + "</h2>\n" +
+             Checkbox("custom", settings.sites.contains(current.host()),
+                      "Use separate settings for this site") +
+             "<div class=\"site-options\">" +
+             Checkbox("sitejs", site.javascript, "JavaScript on this site") +
+             Checkbox("siteimg", site.images, "Images on this site") + "</div>";
+      }
+      h += std::string("<h2>Websites</h2>\n") +
+           Radio("ua", "mobile", settings.mobile,
                  "Mobile versions (lighter, faster)") +
-           Radio("ua", "desktop", !settings_.mobile, "Desktop versions") +
+           Radio("ua", "desktop", !settings.mobile, "Desktop versions") +
            "<p><button class=\"btn\" type=\"submit\"><b>Save</b></button></p>\n"
            "</form>\n"
            "<h2>Privacy</h2>\n"
@@ -489,9 +549,6 @@ std::string KindleBrowserData::PageHtml(Page page, const GURL& current) {
     }
 
     case Page::kAbout: {
-      const std::string ua = settings_.mobile
-                                 ? MobileUserAgent()
-                                 : ShellContentBrowserClient::Get()->GetUserAgent();
       std::string version;
       const size_t chrome = ua.find("Chrome/");
       if (chrome != std::string::npos) {
@@ -502,7 +559,7 @@ std::string KindleBrowserData::PageHtml(Page page, const GURL& current) {
            "<h2>Details</h2>\n<p class=\"note\" style=\"word-break: "
            "break-all\">User agent: " +
            Esc(ua) + "<br>Data folder: " +
-           Esc(context_->GetPath().AsUTF8Unsafe()) + "</p>\n";
+           Esc(profile) + "</p>\n";
       break;
     }
 
@@ -513,32 +570,92 @@ std::string KindleBrowserData::PageHtml(Page page, const GURL& current) {
   return h;
 }
 
-GURL KindleBrowserData::ShowPage(Page page, const GURL& current) {
-  const base::FilePath path = dir_.AppendASCII("pages").AppendASCII(
-      std::string(PageName(page)) + ".html");
-  {
-    base::ScopedAllowBlockingForTesting allow_blocking;  // a few KB
-    WriteFile(path, PageHtml(page, current));
+void KindleBrowserData::ShowPage(WebContents* contents, Page page, bool replace) {
+  const GURL current = contents->GetLastCommittedURL();
+  PageData data;
+  data.page = page;
+  data.message = std::exchange(message_, std::string());
+  if (page == Page::kSettings) {
+    data.settings = settings_;
+    data.current = SettingsTarget(contents);
+  } else if (page == Page::kHistory) {
+    data.entries = history_;
+  } else if (page == Page::kBookmarks) {
+    data.entries = bookmarks_;
+  } else if (page == Page::kAbout) {
+    data.ua = settings_.mobile ? MobileUserAgent()
+                               : ShellContentBrowserClient::Get()->GetUserAgent();
+    data.profile = context_->GetPath().AsUTF8Unsafe();
   }
-  return net::FilePathToFileURL(path);
+  const auto path = dir_.AppendASCII("pages").AppendASCII(
+      std::string(PageName(page)) + ".html");
+  io_runner_->PostTaskAndReplyWithResult(
+      FROM_HERE,
+      base::BindOnce([](base::FilePath path, PageData data) {
+        return WriteFile(path, data.Html());
+      }, path, std::move(data)),
+      base::BindOnce([](base::WeakPtr<WebContents> wc, GURL current,
+                        GURL url, bool replace, bool written) {
+        if (!wc || !written || wc->GetLastCommittedURL() != current ||
+            wc->GetController().GetPendingEntry()) {
+          return;
+        }
+        auto& controller = wc->GetController();
+        const int i = controller.GetLastCommittedEntryIndex();
+        if (replace && i > 0 && controller.GetEntryAtIndex(i - 1)->GetURL() == url) {
+          controller.RemoveEntryAtIndex(i - 1);
+        }
+        NavigationController::LoadURLParams params(url);
+        params.should_replace_current_entry = replace;
+        params.transition_type = ui::PAGE_TRANSITION_AUTO_TOPLEVEL;
+        controller.LoadURLWithParams(params);
+      }, contents->GetWeakPtr(), current, net::FilePathToFileURL(path), replace));
 }
 
-void KindleBrowserData::ApplyWebPreferences(WebContents* web_contents) {
-  blink::web_pref::WebPreferences prefs =
-      web_contents->GetOrCreateWebPreferences();
-  if (prefs.javascript_enabled == settings_.javascript &&
-      prefs.images_enabled == settings_.images) {
-    return;
+KindleBrowserData::Site KindleBrowserData::Settings::For(const GURL& url) const {
+  if (url.SchemeIsHTTPOrHTTPS()) {
+    auto it = sites.find(url.host());
+    if (it != sites.end()) {
+      return it->second;
+    }
   }
-  prefs.javascript_enabled = settings_.javascript;
-  prefs.images_enabled = settings_.images;
-  web_contents->SetWebPreferences(prefs);
+  return *this;
+}
+
+void KindleBrowserData::ApplyWebPreferences(WebContents* web_contents,
+                                             const GURL& url) {
+  auto prefs = web_contents->GetOrCreateWebPreferences();
+  if (ConfigurePreferences(url, prefs)) {
+    web_contents->SetWebPreferences(prefs);
+  }
+}
+
+bool KindleBrowserData::ConfigurePreferences(
+    const GURL& url, blink::web_pref::WebPreferences& prefs) const {
+  const auto site = settings_.For(url);
+  using Animation = blink::mojom::ImageAnimationPolicy;
+  using Update = blink::mojom::OutputDeviceUpdateAbilityType;
+  bool changed = false;
+  auto update = [&changed](auto& pref, auto value) {
+    if (pref != value) {
+      pref = value;
+      changed = true;
+    }
+  };
+  update(prefs.javascript_enabled, site.javascript);
+  update(prefs.images_enabled, site.images);
+  update(prefs.data_saver_enabled, settings_.lite);
+  update(prefs.remote_fonts_enabled, !settings_.lite);
+  update(prefs.prefers_reduced_motion, true);
+  update(prefs.animation_policy, Animation::kImageAnimationPolicyNoAnimation);
+  update(prefs.lazy_load_enabled, true);
+  update(prefs.output_device_update_ability_type, Update::kSlowType);
+  return changed;
 }
 
 void KindleBrowserData::HandleNavigation(WebContents* web_contents,
                                          const GURL& url) {
   if (url.SchemeIsHTTPOrHTTPS()) {
-    last_web_page_ = url;
     RecordVisit(url, web_contents->GetTitle());
     return;
   }
@@ -555,8 +672,10 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
     }
   }
 
+  const GURL target = SettingsTarget(web_contents);
   std::string del, clear, home, zoom, ua;
   bool save = false, js = false, img = false, use_current = false;
+  bool lite = false, custom = false, site_js = false, site_images = false;
   for (net::QueryIterator it(url); !it.IsAtEnd(); it.Advance()) {
     const std::string_view key = it.GetKey();
     const std::string& value = it.GetUnescapedValue();
@@ -576,6 +695,14 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
       js = true;
     } else if (key == "img") {
       img = true;
+    } else if (key == "lite") {
+      lite = true;
+    } else if (key == "custom") {
+      custom = true;
+    } else if (key == "sitejs") {
+      site_js = true;
+    } else if (key == "siteimg") {
+      site_images = true;
     } else if (key == "usecurrent") {
       use_current = true;
     }
@@ -585,12 +712,13 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
     size_t i;
     if (base::StringToSizeT(del, &i) && i < bookmarks_.size()) {
       bookmarks_.erase(bookmarks_.begin() + i);
-      SaveNow();
+      SaveBookmarks();
     }
   } else if (page == Page::kHistory && !clear.empty()) {
     history_.clear();
-    SaveNow();
+    SaveHistory();
   } else if (page == Page::kSettings && save) {
+    const Settings previous = settings_;
     if (!home.empty() && !GURL(home).has_scheme()) {
       home = "https://" + home;
     }
@@ -604,55 +732,38 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
     settings_.mobile = ua != "desktop";
     settings_.javascript = js;
     settings_.images = img;
+    settings_.lite = lite;
+    if (target.SchemeIsHTTPOrHTTPS()) {
+      const std::string host(target.host());
+      if (custom) {
+        settings_.sites[host] = {site_js, site_images};
+      } else {
+        settings_.sites.erase(host);
+      }
+    }
     ApplyZoom();
     for (Shell* shell : Shell::windows()) {
-      ApplyWebPreferences(shell->web_contents());
+      auto* contents = shell->web_contents();
+      ApplyWebPreferences(contents, contents->GetLastCommittedURL());
     }
-    SaveNow();
+    SaveSettings(previous);
     message_ = "Saved.";
   } else if (page == Page::kSettings && use_current &&
-             last_web_page_.is_valid()) {
-    settings_.home = last_web_page_.spec();
-    SaveNow();
+             target.is_valid()) {
+    const Settings previous = settings_;
+    settings_.home = target.spec();
+    SaveSettings(previous);
     message_ = "Home page set.";
   } else if (page == Page::kSettings && clear == "data") {
     ClearBrowsingData();
     message_ = "Cookies and cache cleared.";
   } else if (page == Page::kSettings && clear == "history") {
     history_.clear();
-    SaveNow();
+    SaveHistory();
     message_ = "History cleared.";
   }
 
-  // Show the page again, updated, in place of this entry.
-  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE, base::BindOnce(
-                     [](base::WeakPtr<WebContents> wc, const GURL& page_url) {
-                       if (!wc) {
-                         return;
-                       }
-                       // Forms and links added an entry; drop the copy of
-                       // this page before it, so Back leaves the page.
-                       NavigationController& c = wc->GetController();
-                       const int i = c.GetLastCommittedEntryIndex();
-                       if (i > 0 && c.GetEntryAtIndex(i - 1)
-                                            ->GetURL()
-                                            .ReplaceComponents([] {
-                                              GURL::Replacements r;
-                                              r.ClearQuery();
-                                              r.ClearRef();
-                                              return r;
-                                            }()) == page_url) {
-                         c.RemoveEntryAtIndex(i - 1);
-                       }
-                       NavigationController::LoadURLParams params(page_url);
-                       params.should_replace_current_entry = true;
-                       params.transition_type =
-                           ui::PAGE_TRANSITION_AUTO_TOPLEVEL;
-                       wc->GetController().LoadURLWithParams(params);
-                     },
-                     web_contents->GetWeakPtr(),
-                     ShowPage(page, last_web_page_)));
+  ShowPage(web_contents, page, true);
 }
 
 }  // namespace content
