@@ -7,20 +7,22 @@ test("Kobo launcher selects cache, reuses fontconfig and opts into DevTools", as
   try {
     const launcher = await Bun.file(import.meta.dir + "/../kobrowser/run.sh").text();
     await Bun.write(dir + "/run.sh", launcher.replace("TMP=/tmp", "TMP=" + dir)
-      .replaceAll("/mnt/onboard", dir));
+      .replace("/proc/meminfo", dir + "/meminfo").replaceAll("/mnt/onboard", dir));
     utimesSync(dir + "/run.sh", 1, 1);
     const stub = async (name: string, body: string) => {
       const file = dir + "/" + name;
       await Bun.write(file, "#!/bin/sh\n" + body + "\n");
       chmodSync(file, 0o755);
     };
-    await stub("lib/ld-linux-armhf.so.3", 'printf "%s\\n" "$@" > "$TMPARGS"');
+    await stub("lib/ld-linux-armhf.so.3", 'printf "%s\\n" "$@" "$KOBROWSER_LOW_MEMORY:$FBDEV_SETTLE_MS:$FBDEV_PAGE_KEYS" > "$TMPARGS"');
     await stub("stat", 'echo "$FILESYSTEM"');
     await stub("ifconfig", 'echo "$@" > "$IFARGS"');
-    const run = async (fs: string, debug: string) => {
+    const run = async (fs: string, debug: string, memory = 900000,
+                       overrides: Record<string, string> = {}) => {
+      await Bun.write(dir + "/meminfo", `MemTotal: ${memory} kB\n`);
       const result = Bun.spawnSync(["sh", dir + "/run.sh", "run", "about:blank"], {
         env: { PATH: dir + ":" + process.env.PATH, FILESYSTEM: fs,
-          TMPARGS: dir + "/args", IFARGS: dir + "/net", KOBROWSER_DEBUG: debug },
+          TMPARGS: dir + "/args", IFARGS: dir + "/net", KOBROWSER_DEBUG: debug, ...overrides },
       });
       expect(result.exitCode).toBe(0);
       return await Bun.file(dir + "/args").text();
@@ -36,6 +38,19 @@ test("Kobo launcher selects cache, reuses fontconfig and opts into DevTools", as
     expect(debug).toContain("--disk-cache-size=33554432");
     expect(debug).toContain("--remote-debugging-port=9222");
     expect(statSync(conf).ino).toBe(inode);
+    const small = await run("tmpfs", "0", 524288);
+    expect(small).toContain("--disk-cache-size=4194304");
+    expect(small).toContain("1:750:normal");
+    const custom = await run("ramfs", "0", 480000, {
+      FBDEV_SETTLE_MS: "0", FBDEV_PAGE_KEYS: "reverse",
+    });
+    expect(custom).toContain("1:0:reverse");
+    expect(await run("ext4", "0", 480000)).toContain("--disk-cache-size=33554432");
+    expect(await run("tmpfs", "0", 480000, { KOBROWSER_LOW_MEMORY: "0" }))
+      .toContain("--disk-cache-size=8388608");
+    expect(await run("tmpfs", "0", 900000, { KOBROWSER_LOW_MEMORY: "1" }))
+      .toContain("--disk-cache-size=4194304");
+    expect(await run("tmpfs", "0", 0)).toContain("--disk-cache-size=8388608");
     mkdirSync(dir + "/fonts");
     await run("tmpfs", "0");
     expect(await Bun.file(conf).text()).toContain("<dir>" + dir + "/fonts</dir>");

@@ -12,6 +12,8 @@
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
+#include "base/logging.h"
+#include "base/memory/memory_pressure_listener_registry.h"
 #include "base/strings/escape.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/stringprintf.h"
@@ -35,6 +37,7 @@
 #include "third_party/blink/public/common/page/page_zoom.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "ui/base/page_transition_types.h"
+#include "ui/ozone/platform/fbdev/eink_activity.h"
 
 namespace content {
 
@@ -272,9 +275,67 @@ void KindleBrowserData::Init(BrowserContext* context) {
        base::TaskShutdownBehavior::BLOCK_SHUTDOWN});
   Load();
   ApplyZoom();
+  if (ui::LowMemoryProfile()) {
+    SampleMemory();
+  }
+}
+
+base::CallbackListSubscription KindleBrowserData::WatchMemoryWarning(
+    base::RepeatingCallback<void(bool)> show) {
+  show.Run(memory_budget_.level() == MemoryBudget::Level::kCritical);
+  return memory_warnings_.Add(std::move(show));
+}
+
+void KindleBrowserData::CheckMemoryOnLoad() {
+  // Don't wait for the idle interval when a new navigation starts.
+  // A stopped timer means the monitor is disabled or a read is in flight.
+  if (memory_timer_.IsRunning()) {
+    memory_timer_.Stop();
+    SampleMemory();
+  }
+}
+
+void KindleBrowserData::SampleMemory() {
+  // Keep procfs reads off the UI thread and only one sample in flight.
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock()},
+      base::BindOnce([]() -> std::optional<unsigned> {
+        std::string info;
+        if (!base::ReadFileToString(base::FilePath("/proc/meminfo"), &info)) {
+          return {};
+        }
+        return AvailableKiB(info);
+      }),
+      base::BindOnce(&KindleBrowserData::OnMemorySample, base::Unretained(this)));
+}
+
+void KindleBrowserData::OnMemorySample(std::optional<unsigned> available_kib) {
+  if (!available_kib) {
+    LOG(WARNING) << "KOBrowser: MemAvailable unavailable, stopping monitor";
+    return;
+  }
+  using Level = MemoryBudget::Level;
+  const auto previous = memory_budget_.level();
+  const auto level = memory_budget_.Update(*available_kib);
+  if (level != previous) {
+    auto pressure = base::MEMORY_PRESSURE_LEVEL_NONE;
+    if (level == Level::kCritical) {
+      pressure = base::MEMORY_PRESSURE_LEVEL_CRITICAL;
+    } else if (level == Level::kModerate) {
+      pressure = base::MEMORY_PRESSURE_LEVEL_MODERATE;
+    }
+    LOG(WARNING) << "KOBrowser: pressure=" << static_cast<int>(pressure)
+                 << " available_kib=" << *available_kib;
+    base::MemoryPressureListenerRegistry::NotifyMemoryPressure(pressure);
+    memory_warnings_.Notify(level == Level::kCritical);
+  }
+  const bool idle = ui::eink_activity.Get() == ui::EinkActivity::State::kReading;
+  const auto interval = base::Seconds(idle && level == Level::kNormal ? 8 : 2);
+  memory_timer_.Start(FROM_HERE, interval, this, &KindleBrowserData::SampleMemory);
 }
 
 void KindleBrowserData::Load() {
+  settings_.lite = ui::LowMemoryProfile();
   if (auto d = base::JSONReader::ReadDict(
           ReadFile(dir_.AppendASCII("settings.json")), base::JSON_PARSE_RFC)) {
     if (const std::string* home = d->FindString("home")) {
@@ -284,7 +345,7 @@ void KindleBrowserData::Load() {
     settings_.mobile = d->FindBool("mobile").value_or(true);
     settings_.javascript = d->FindBool("javascript").value_or(true);
     settings_.images = d->FindBool("images").value_or(true);
-    settings_.lite = d->FindBool("lite").value_or(false);
+    settings_.lite = d->FindBool("lite").value_or(settings_.lite);
     if (const auto* sites = d->FindDict("sites")) {
       for (auto [host, value] : *sites) {
         if (const auto* site = value.GetIfDict()) {

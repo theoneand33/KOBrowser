@@ -12,14 +12,17 @@
 #define CONTENT_SHELL_BROWSER_KINDLE_BROWSER_DATA_H_
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "base/callback_list.h"
 #include "base/files/file_path.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/no_destructor.h"
 #include "base/timer/timer.h"
+#include "content/shell/browser/memory_budget.h"
 #include "url/gurl.h"
 
 namespace base {
@@ -66,6 +69,10 @@ class KindleBrowserData {
   // Loads the saved data on first use and applies the zoom setting.
   void Init(BrowserContext* context);
 
+  void CheckMemoryOnLoad();
+  base::CallbackListSubscription WatchMemoryWarning(
+      base::RepeatingCallback<void(bool)> show);
+
   const Settings& settings() const { return settings_; }
 
   // The mobile user agent, derived from content_shell's own.
@@ -102,6 +109,11 @@ class KindleBrowserData {
   ~KindleBrowserData();
 
   void Load();
+  void SampleMemory();
+  void OnMemorySample(std::optional<unsigned> available_kib);
+  base::RepeatingCallbackList<void(bool)> memory_warnings_;
+  MemoryBudget memory_budget_;
+  base::OneShotTimer memory_timer_;
   void ScheduleSave();
   void ApplyZoom();
   void ClearBrowsingData();

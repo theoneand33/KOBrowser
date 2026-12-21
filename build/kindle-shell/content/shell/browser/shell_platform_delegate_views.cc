@@ -19,8 +19,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <memory>
+#include <string_view>
 
+#include "base/base64.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
@@ -37,6 +40,7 @@
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host_view.h"
+#include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/common/isolated_world_ids.h"
@@ -58,6 +62,7 @@
 #include "ui/color/color_id.h"
 #include "ui/events/event.h"
 #include "ui/events/event_handler.h"
+#include "ui/events/keycodes/dom/dom_code.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -70,6 +75,7 @@
 #include "ui/views/border.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/focus_ring.h"
+#include "ui/views/controls/label.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
 #include "ui/views/controls/webview/web_contents_set_background_color.h"
@@ -511,9 +517,42 @@ enum MenuCommand {
   kCmdToggleBookmark,
   kCmdHistory,
   kCmdReader,
+  kCmdTextView,
   kCmdAbout,
   kCmdLegal,
 };
+
+constexpr char kTextPrefix[] =
+    "data:text/html;charset=utf-8;kobrowser=text;base64,";
+
+// Kobo exposes the two portrait page buttons as Linux keys 193/194.
+// Intercept them before a web page can consume them as function keys.
+class PageKeys : public ui::EventHandler {
+ public:
+  explicit PageKeys(base::RepeatingCallback<void(bool)> turn)
+      : turn_(std::move(turn)) {
+    aura::Env::GetInstance()->AddPreTargetHandler(this);
+  }
+  ~PageKeys() override {
+    aura::Env::GetInstance()->RemovePreTargetHandler(this);
+  }
+
+  void OnKeyEvent(ui::KeyEvent* event) override {
+    if (event->code() != ui::DomCode::F23 && event->code() != ui::DomCode::F24) {
+      return;
+    }
+    event->StopPropagation();
+    if (event->type() == ui::EventType::kKeyPressed && !event->is_repeat()) {
+      turn_.Run(event->code() == ui::DomCode::F24);
+    }
+  }
+
+ private:
+  base::RepeatingCallback<void(bool)> turn_;
+};
+
+class ShellView;
+ShellView* ShellViewForWidget(views::Widget* widget);
 
 // Maintain the UI controls and web view for content shell
 class ShellView : public views::BoxLayoutView,
@@ -523,7 +562,29 @@ class ShellView : public views::BoxLayoutView,
  public:
   enum UIControl { BACK_BUTTON, FORWARD_BUTTON, STOP_BUTTON };
 
-  explicit ShellView(Shell* shell) : shell_(shell) { InitShellWindow(); }
+  explicit ShellView(Shell* shell) : shell_(shell) {
+    InitShellWindow();
+    // One handler routes keys to the visible shell, including popups.
+    const char* keys = std::getenv("FBDEV_PAGE_KEYS");
+    if (keys && std::string_view(keys) != "off" && !IsPopup()) {
+      page_keys_ = std::make_unique<PageKeys>(base::BindRepeating(
+          [](bool reverse, bool forward) {
+            const auto& windows = Shell::windows();
+            if (windows.empty()) {
+              return;
+            }
+            auto* widget = views::Widget::GetWidgetForNativeWindow(
+                windows.back()->window());
+            if (!widget) {
+              return;
+            }
+            auto* view = ShellViewForWidget(widget);
+            if (!view->menu_ && !view->url_entry_->HasFocus()) {
+              view->TurnPage(forward != reverse);
+            }
+          }, std::string_view(keys) == "reverse"));
+    }
+  }
   ShellView(const ShellView&) = delete;
   ShellView& operator=(const ShellView&) = delete;
   ~ShellView() override = default;
@@ -533,6 +594,10 @@ class ShellView : public views::BoxLayoutView,
     UpdateNavButtons();
     if (url_entry_->HasFocus()) {
       return;  // don't replace what is being typed
+    }
+    if (url.spec().starts_with(kTextPrefix)) {
+      url_entry_->SetText(u"Text view");
+      return;
     }
     // Our own pages (bookmarks, ...) have no address worth showing.
     url_entry_->SetText(KindleBrowserData::Get()->IsOwnPage(url)
@@ -577,6 +642,9 @@ class ShellView : public views::BoxLayoutView,
   void SetIsLoading(bool loading) {
     if (!Shell::windows().empty() && Shell::windows().back() == shell_.get()) {
       ui::eink_activity.SetLoading(loading);
+      if (loading) {
+        KindleBrowserData::Get()->CheckMemoryOnLoad();
+      }
     }
   }
 
@@ -589,6 +657,25 @@ class ShellView : public views::BoxLayoutView,
   void RunReadingScript(const std::u16string& script) {
     shell_->web_contents()->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
         script, {}, ISOLATED_WORLD_ID_CONTENT_END);
+  }
+
+  void OpenTextView() {
+    auto* frame = shell_->web_contents()->GetPrimaryMainFrame();
+    frame->ExecuteJavaScriptInIsolatedWorld(
+        std::u16string(kReader) + u"(true)",
+        base::BindOnce(&ShellView::ShowText, weak_factory_.GetWeakPtr(),
+                       frame->GetWeakDocumentPtr()),
+        ISOLATED_WORLD_ID_CONTENT_END);
+  }
+
+  void ShowText(WeakDocumentPtr source, base::Value html) {
+    auto* contents = shell_->web_contents();
+    if (!html.is_string() || contents->GetController().GetPendingEntry() ||
+        source.AsRenderFrameHostIfValid() != contents->GetPrimaryMainFrame()) {
+      return;
+    }
+    // A browser navigation releases the old document (BFCache is disabled).
+    shell_->LoadURL(GURL(kTextPrefix + base::Base64Encode(html.GetString())));
   }
 
   void TurnPage(bool forward) {
@@ -650,9 +737,12 @@ class ShellView : public views::BoxLayoutView,
          web_page},
         {kCmdHistory, u"History"},
         {kCmdReader, u"Reader mode", web_page},
-        {kCmdAbout, u"About this browser", true, true},
-        {kCmdLegal, u"Legal"},
     };
+    if (ui::LowMemoryProfile()) {
+      items.push_back({kCmdTextView, u"Text view (reload on Back)", web_page});
+    }
+    items.push_back({kCmdAbout, u"About this browser", true, true});
+    items.push_back({kCmdLegal, u"Legal"});
     menu_ = std::make_unique<PopupMenu>(
         GetWidget(), menu_button_->GetBoundsInScreen(), items,
         base::BindRepeating(&ShellView::ExecuteCommand,
@@ -679,7 +769,10 @@ class ShellView : public views::BoxLayoutView,
         data->ToggleBookmark(current, contents->GetTitle());
         break;
       case kCmdReader:
-        RunReadingScript(kToggleReader);
+        RunReadingScript(std::u16string(kReader) + u"(false)");
+        break;
+      case kCmdTextView:
+        OpenTextView();
         break;
       case kCmdHistory:
         show(Page::kHistory);
@@ -751,6 +844,14 @@ class ShellView : public views::BoxLayoutView,
         Icon::kExit, u"Exit", base::BindRepeating(&ShellView::Exit)));
 
     toolbar_view_ = AddChildView(std::move(toolbar));
+    if (ui::LowMemoryProfile()) {
+      auto* warning = AddChildView(std::make_unique<views::Label>(
+          u"Low memory. Close this page or turn off images."));
+      warning->SetFontList(UiFont(15));
+      warning->SetEnabledColor(kInk);
+      memory_subscription_ = KindleBrowserData::Get()->WatchMemoryWarning(
+          base::BindRepeating(&views::View::SetVisible, base::Unretained(warning)));
+    }
 
     contents_view_ = AddChildView(std::make_unique<views::View>());
     contents_view_->SetUseDefaultFillLayout(true);
@@ -793,6 +894,8 @@ class ShellView : public views::BoxLayoutView,
   raw_ptr<views::Textfield> url_entry_ = nullptr;
 
   std::unique_ptr<PopupMenu> menu_;
+  std::unique_ptr<PageKeys> page_keys_;
+  base::CallbackListSubscription memory_subscription_;
 
   // Contents view contains the web contents view
   raw_ptr<views::View> contents_view_ = nullptr;

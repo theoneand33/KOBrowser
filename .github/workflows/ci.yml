@@ -34,6 +34,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             gcc-arm-linux-gnueabihf libc6-dev-armhf-cross linux-libc-dev-armhf-cross \
             g++-arm-linux-gnueabihf qemu-user
+      - name: Test memory pressure thresholds and recovery
+        working-directory: build/kindle-shell
+        run: g++ -std=c++20 -O3 -I. tests/memory_test.cc -o /tmp/memory && /tmp/memory
       - name: Test grayscale conversion on the host and emulated ARM
         working-directory: build/ozone-fbdev
         run: |

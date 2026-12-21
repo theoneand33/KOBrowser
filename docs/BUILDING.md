@@ -83,7 +83,7 @@ All changes are applied by scripts that are safe to run again:
 | `base/allocator/partition_allocator/.../page_allocator_internals_posix.h` | works on kernels built without `madvise()` (Kobo Libra 2) | `build/patches/apply_pa_no_madvise.py` |
 | `.gn`, `kindle_root/BUILD.gn` (new) | a build graph rooted at `content_shell` only (avoids `//chrome`) | `build/build.sh gen` |
 
-To undo everything: `git -C src checkout . && git -C src clean -fd ui/ozone/platform/fbdev kindle_root content/shell/browser/kindle_browser_data.* content/shell/browser/reading.h`.
+To undo everything: `git -C src checkout . && git -C src clean -fd ui/ozone/platform/fbdev kindle_root content/shell/browser/kindle_browser_data.* content/shell/browser/reading.h content/shell/browser/memory_budget.h`.
 
 ## Development loop
 

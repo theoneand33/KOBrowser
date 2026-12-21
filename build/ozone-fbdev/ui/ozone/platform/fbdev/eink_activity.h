@@ -7,8 +7,18 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
+#include <string_view>
 
 namespace ui {
+
+inline bool LowMemoryProfile() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("KOBROWSER_LOW_MEMORY");
+    return value && std::string_view(value) == "1";
+  }();
+  return enabled;
+}
 
 // KOBrowser composites in the browser process. The input and window threads
 // publish activity to Viz without scheduling periodic work on an idle page.
@@ -16,6 +26,9 @@ class EinkActivity {
  public:
   using Clock = std::chrono::steady_clock;
   enum class State { kReading, kLoading, kScrolling };
+
+  explicit EinkActivity(bool low_memory = LowMemoryProfile())
+      : normal_fps_(low_memory ? 3 : 5), scroll_fps_(low_memory ? 6 : 8) {}
 
   void SetLoading(bool loading) { loading_.store(loading); }
   void Scroll(Clock::time_point now = Clock::now()) {
@@ -44,10 +57,12 @@ class EinkActivity {
   }
 
   int FramesPerSecond(Clock::time_point now = Clock::now()) const {
-    return Get(now) == State::kScrolling ? 8 : 5;
+    return Get(now) == State::kScrolling ? scroll_fps_ : normal_fps_;
   }
 
  private:
+  const int normal_fps_;
+  const int scroll_fps_;
   std::atomic<bool> loading_{false};
   std::atomic<Clock::rep> scroll_until_{0};
 };

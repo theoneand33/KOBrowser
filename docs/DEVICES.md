@@ -4,7 +4,7 @@
 
 | Device | SoC / panel | Firmware | Notes |
 | --- | --- | --- | --- |
-| Kobo Libra 2 | i.MX6 SoloLite, 1 core ~1 GHz, 512 MB, 1264x1680 8bpp (`mxc_epdc_fb`) | Linux 4.1.15, KOReader 2026.07.1 | The kernel has no `madvise()`: handled by the PartitionAlloc patch. |
+| Kobo Libra 2 | i.MX6SLL, 1 core ~1 GHz, 512 MB, 1264x1680 8bpp (`mxc_epdc_fb`) | Linux 4.1.15, KOReader 2026.07.1 | The kernel has no `madvise()`: handled by the PartitionAlloc patch. |
 | Kindle Paperwhite 2024 ("PaperWhite 6") | MediaTek, 1 GB, 1272x1696 8bpp | 5.20.2.0.1, Linux 5.15 | The touch panel reports only multitouch axes, and the system locale (`en_US.utf8`) breaks the bundled glibc's pattern matching: both handled. |
 
 Other 32-bit ARM Kindles and Kobos should work: screen updates go through
@@ -40,7 +40,7 @@ enough with `--renderer-process-limit=1`.
 | --- | --- | --- |
 | Browser | `/mnt/onboard/.adds/kobrowser` | `/mnt/us/kobrowser` |
 | Profile (cookies, bookmarks, history, settings) | `.adds/kobrowser/profile` | `/var/local/kobrowser` (the USB drive can't lock files) |
-| HTTP cache (8 MiB on tmpfs or ramfs, 32 MiB otherwise) | `/tmp/kobrowser-cache` | `/var/tmp/kobrowser-cache` |
+| HTTP cache (4 MiB on tmpfs or ramfs with the low-memory profile, normally 8 MiB, 32 MiB otherwise) | `/tmp/kobrowser-cache` | `/var/tmp/kobrowser-cache` |
 | Log | `/tmp/kobrowser.log` | `/var/tmp/kobrowser.log` |
 
 Bookmarks, history and settings are plain JSON files in `<profile>/kindle/`.
@@ -58,7 +58,9 @@ from KOReader's own device database.
 | `FBDEV_TOUCH_SWAP_XY` | auto | `1`/`0`: swap the touch axes. Auto: swap when the panel's orientation differs from the screen's. |
 | `FBDEV_TOUCH_MIRROR_X`, `FBDEV_TOUCH_MIRROR_Y` | `0` | `1`: mirror the touch axis |
 | `FBDEV_WAVEFORM` | `adaptive` | DU while scrolling, GL16 while loading, REAGL for reading. Override with `reagl`, `gl16`, `du` or `auto` (controller choice). |
-| `FBDEV_SETTLE_MS` | `500` | after the screen has been still this long, refresh the changed area in full quality; `0` turns it off |
+| `KOBROWSER_LOW_MEMORY` | auto | `1` enables the low-memory profile, `0` disables it. Automatic on Kobos reporting up to 512 MiB of RAM. |
+| `FBDEV_PAGE_KEYS` | `normal` on Kobo | `reverse` swaps the two portrait page buttons, `off` disables them. |
+| `FBDEV_SETTLE_MS` | `750` on low memory, otherwise `500` | after the screen has been still this long, refresh the changed area in full quality; `0` turns it off |
 | `FBDEV_GRAB_TOUCH` | `1` | `0`: don't take the touchscreen exclusively (testing only: the UI underneath also gets taps) |
 | `FBDEV_DEBUG_INPUT` | unset | `1`: log every touch event to the log |
 | `FBDEV_BAR` | unset | `1`: a minimal bar drawn by the platform layer (Close page / Keyboard / Exit), for builds without the toolbar |
@@ -70,13 +72,23 @@ from KOReader's own device database.
 
 ## Reading and performance
 
-The page compositor targets 5 frames per second and 8 while scrolling.
+On the Libra 2, launch from KOReader when possible to leave more RAM free.
+The low-memory profile targets 3 frames per second and 6 while scrolling.
+Other configurations target 5 and 8 respectively. The two hardware buttons
+turn 90% of a page, just like the toolbar chevrons.
+
+If available system memory drops below 64 MiB, KOBrowser asks Chromium to
+release caches. Below 32 MiB it requests more aggressive cleanup and shows
+a warning. Close the page or disable images if the warning persists.
+Pressure changes and available KiB appear in the browser log.
+
 Keyboard highlights go straight to the display. The browser requests reduced
 motion, suppresses CSS animations and transitions, displays still images and
 keeps the cursor steady. Sites that depend on animation events may behave
 differently.
 
-**Lite Mode** is off by default. Enable it in **Browser settings** to use local
+**Lite Mode** defaults to on with the low-memory profile. Saved preferences
+take precedence. Enable it in **Browser settings** to use local
 fonts and filter requests to a small built-in list of third-party ad and
 analytics hosts. It also defers ordinary images until they approach the
 viewport when JavaScript is enabled. Explicit eager loading still works.
@@ -88,6 +100,12 @@ only when separately configured.
 page body. Links and images stay on the original page. Choose **Reader mode**
 again to return. The page buttons scroll the main document or reader, so
 they may have no effect in a site with a separate scrolling panel.
+
+**Text view (reload on Back)** is available with the low-memory profile.
+It opens the extracted text in a separate, script-free document so Chromium
+can release the original page. Back reloads the site and may lose form entries
+or the scroll position. Use Reader mode when keeping the page intact matters.
+Empty or oversized extracts fall back to Reader mode.
 
 ## Troubleshooting
 

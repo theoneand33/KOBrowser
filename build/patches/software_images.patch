@@ -1,0 +1,50 @@
+diff --git a/cc/tiles/software_image_decode_cache.cc b/cc/tiles/software_image_decode_cache.cc
+index 5856f09..78f1a20 100644
+--- a/cc/tiles/software_image_decode_cache.cc
++++ b/cc/tiles/software_image_decode_cache.cc
+@@ -10,2 +10,4 @@
+ #include <algorithm>
++#include <cstdlib>
++#include <string_view>
+ #include <string>
+@@ -38,2 +40,7 @@ constexpr size_t kNormalMaxItemsInCacheForSoftware = 1000;
+ 
++bool LowMemoryProfile() {
++  const char* value = std::getenv("KOBROWSER_LOW_MEMORY");
++  return value && std::string_view(value) == "1";
++}
++
+ class AutoRemoveKeyFromTaskMap {
+@@ -147,6 +154,10 @@ SoftwareImageDecodeCache::SoftwareImageDecodeCache(
+     : decoded_images_(ImageLRUCache::NO_AUTO_EVICT),
+-      locked_images_budget_(locked_memory_limit_bytes),
++      locked_images_budget_(LowMemoryProfile()
++                                ? std::min<size_t>(locked_memory_limit_bytes,
++                                                   8 * 1024 * 1024)
++                                : locked_memory_limit_bytes),
+       color_type_(color_type),
+       generator_client_id_(PaintImage::GetNextGeneratorClientId()),
+-      max_items_in_cache_(kNormalMaxItemsInCacheForSoftware) {
++      max_items_in_cache_(LowMemoryProfile() ? 64
++                                              : kNormalMaxItemsInCacheForSoftware) {
+   DCHECK_NE(generator_client_id_, PaintImage::kDefaultGeneratorClientId);
+diff --git a/third_party/blink/renderer/core/html/media/lazy_load_media_observer.cc b/third_party/blink/renderer/core/html/media/lazy_load_media_observer.cc
+index 62567b9..434bd39 100644
+--- a/third_party/blink/renderer/core/html/media/lazy_load_media_observer.cc
++++ b/third_party/blink/renderer/core/html/media/lazy_load_media_observer.cc
+@@ -6,3 +6,6 @@
+ 
++#include <algorithm>
++#include <cstdlib>
+ #include <limits>
++#include <string_view>
+ 
+@@ -43,2 +46,8 @@ void LazyLoadMediaObserver::StartMonitoringNearViewport(Document* root_document,
+     int margin = GetLazyLoadingMarginPx(*root_document);
++    // Keep Lite Mode prefetch within half a Libra 2 page at scale 2.
++    const char* profile = std::getenv("KOBROWSER_LOW_MEMORY");
++    if (profile && std::string_view(profile) == "1" &&
++        GetNetworkStateNotifier().SaveDataEnabled()) {
++      margin = std::min(margin, 384);
++    }
+     IntersectionObserver::Params params = {

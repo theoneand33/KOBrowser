@@ -142,9 +142,28 @@ run_browser() {
     : > "$LOG"
     mkdir -p "$PROFILE" "$TMP/kobrowser-cache"
     fonts_conf
+    # MemTotal excludes the kernel's reserved pages. Only auto-select on Kobo.
+    if [ -z "${KOBROWSER_LOW_MEMORY:-}" ]; then
+        KOBROWSER_LOW_MEMORY=0
+        if [ "$DEVICE" = kobo ] && awk '
+            /^MemTotal:/ { small = ($2 > 0 && $2 <= 524288) }
+            END { exit !small }' /proc/meminfo; then
+            KOBROWSER_LOW_MEMORY=1
+        fi
+    fi
+    export KOBROWSER_LOW_MEMORY
+    ram_cache=8388608
+    if [ "$KOBROWSER_LOW_MEMORY" = 1 ]; then
+        ram_cache=4194304
+        export FBDEV_SETTLE_MS=${FBDEV_SETTLE_MS:-750}
+    fi
+    if [ "$DEVICE" = kobo ]; then
+        export FBDEV_PAGE_KEYS=${FBDEV_PAGE_KEYS:-normal}
+    fi
+    log "low_memory=$KOBROWSER_LOW_MEMORY"
     cache_bytes=33554432
     case $(stat -f -c %T "$TMP/kobrowser-cache" 2>/dev/null) in
-        tmpfs|ramfs) cache_bytes=8388608 ;;
+        tmpfs|ramfs) cache_bytes=$ram_cache ;;
     esac
     debug_flags=
     if [ "${KOBROWSER_DEBUG:-0}" = 1 ]; then

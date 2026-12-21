@@ -8,10 +8,10 @@
 namespace content {
 
 // Run in the embedder's isolated world. Copy visible text only, never markup,
-// and keep the underlying document (including form state and scroll) intact.
-inline constexpr char16_t kToggleReader[] = uR"JS(
-(() => {
-  if (globalThis.reader?.isConnected) {
+// then either return a standalone document or toggle the in-page overlay.
+inline constexpr char16_t kReader[] = uR"JS(
+(separate => {
+  if (!separate && globalThis.reader?.isConnected) {
     globalThis.reader.remove();
     globalThis.reader = null;
     return;
@@ -20,6 +20,20 @@ inline constexpr char16_t kToggleReader[] = uR"JS(
                   document.querySelector('main, [role=main]') || document.body;
   if (!article) return;
   const text = article.innerText.trim();
+  if (separate) {
+    // Keep data URLs below Chromium's 2 MiB limit after base64 encoding.
+    // Fall back to the overlay for long articles rather than truncate them.
+    if (text && text.length <= 450000) {
+      const body = document.createElement('div');
+      body.textContent = text;
+      const html = '<!doctype html><meta charset=utf-8>' +
+          '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">' +
+          '<title>Text view</title><style>body{margin:1em;font:20px/1.55 serif;' +
+          'white-space:pre-wrap;overflow-wrap:anywhere}</style><body>' + body.innerHTML;
+      if (new TextEncoder().encode(html).length <= 1500000) return html;
+    }
+    if (globalThis.reader?.isConnected) return;
+  }
   const reader = document.createElement('dialog');
   reader.style.cssText = 'position:fixed;inset:0;margin:0;box-sizing:border-box;' +
       'max-width:none;max-height:none;width:100%;height:100%;padding:1em;' +
@@ -30,7 +44,7 @@ inline constexpr char16_t kToggleReader[] = uR"JS(
   reader.showModal();
   reader.addEventListener('close', () => reader.remove(), {once:true});
   globalThis.reader = reader;
-})()
+})
 )JS";
 
 // Leave a couple of lines visible for orientation.

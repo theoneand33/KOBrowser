@@ -41,7 +41,7 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
   [FBInk](https://github.com/NiLuJe/FBInk), which knows the refresh ioctls of
   every Kindle and Kobo generation:
   * The fbdev VSync provider reports 5 Hz to the software compositor, or
-    8 Hz during scrolling. It adds no idle timer. The in-process compositor
+    8 Hz during scrolling. The low-memory profile uses 3 and 6 Hz. It adds no idle timer. The in-process compositor
     shares loading and scrolling state with the shell and input handler.
   * One background worker sends each update and waits for the panel to
     finish it (`eink_wait`). This keeps driver calls off the input thread
@@ -49,7 +49,7 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
     update. Pending changes merge by refresh mode in order of first arrival.
   * The worker picks DU during scrolling, GL16 during loading and REAGL
     (GL16 where unavailable) for reading when it submits the update.
-  * Once the screen has been still for 500 ms, the area that changed gets one
+  * Once the screen has been still for 500 ms (750 ms on low memory), the area that changed gets one
     high-quality GC16 refresh, which removes leftover ghosting.
   * Keyboard keys use the fast DU waveform.
 * **Input** (`ozone_platform_fbdev.cc`). Chromium's own evdev code reads the
@@ -89,7 +89,10 @@ from snapshots and only rewrites changed data files. It skips navigation
 if the user has already navigated away.
 
 Reader mode and page turns run in an isolated world. The reader copies plain
-text into a dialog and leaves the original document in place.
+text into a dialog and leaves the original document in place. Text view
+instead navigates to a bounded data URL with escaped text and a restrictive
+content security policy. Back uses Chromium navigation history. The Kobo
+page keys (Linux 193/194, F23/F24) use the toolbar's page-turn handler.
 
 Settings take effect as follows:
 * **Text size**: Chromium's default zoom level.
@@ -106,6 +109,14 @@ Settings take effect as follows:
   low-end decoded image budget to 12 MiB, caps popups, suppresses motion
   and enables the Lite Mode hooks. The launcher disables the back-forward
   cache and enables DevTools only on request.
+* **Low-memory profile**: `build/patches/software_images.patch` limits the
+  software image cache to an 8 MiB locked-image budget and a target of 64
+  entries. In-use images and decoding scratch buffers can exceed those limits.
+  Lite Mode caps lazy media prefetch at 384 CSS pixels above and below the
+  viewport. Explicit eager image requests are unchanged.
+  Browser-side pressure notifications use Linux MemAvailable with 16 MiB of
+  hysteresis. Sampling runs off the UI thread at navigation, every two seconds
+  during activity or pressure and every eight seconds while idle.
 
 * **PartitionAlloc without `madvise()`**: the Kobo Libra 2 kernel is built
   without it. Where `madvise` fails with `ENOSYS`, discarded memory is

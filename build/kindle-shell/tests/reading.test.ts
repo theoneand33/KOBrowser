@@ -17,7 +17,8 @@ test("turn pages in the document and reader, then restore the document", async (
       expect(start).toBeGreaterThan(0);
       return source.slice(start + marker.length, source.indexOf(')JS"', start));
     };
-    const reader = script("kToggleReader");
+    const extract = script("kReader");
+    const reader = extract + "(false)";
     const page = script("kTurnPage");
     const path = dir + "/reader.html";
     await Bun.write(path, `<!doctype html>
@@ -36,14 +37,26 @@ test("turn pages in the document and reader, then restore the document", async (
       ${reader};
       const restored = !dialog.isConnected && scrollY === original;
       ${page}(-1);
+      const atTop = scrollY === 0;
+      const content = document.querySelector("article");
+      const literal = "Tūī <img src=x onerror=alert(1)> & kōwhai";
+      content.textContent = literal;
+      const html = ${extract}(true);
+      const copy = new DOMParser().parseFromString(html, "text/html");
+      const safe = copy.body.textContent === literal &&
+                   !copy.querySelector("script, img, nav") &&
+                   copy.querySelector("meta[http-equiv]").content.includes("default-src 'none'");
+      content.textContent = "x".repeat(450001);
+      const overflow = ${extract}(true);
+      const fallback = !overflow && document.querySelector("dialog").textContent.length === 450001;
       document.body.textContent = JSON.stringify(
-          [original > 0, article, down > 0, up === 0, restored, scrollY === 0]);
+          [original > 0, article, down > 0, up === 0, restored, atTop, safe, fallback]);
       </script>`);
     const result = Bun.spawnSync([chrome, "--headless", "--no-sandbox",
       "--disable-gpu", "--js-flags=--jitless", "--user-data-dir=" + dir + "/profile",
       "--window-size=632,795", "--dump-dom", pathToFileURL(path).href]);
     expect(result.exitCode).toBe(0);
-    expect(result.stdout.toString()).toContain("[true,true,true,true,true,true]");
+    expect(result.stdout.toString()).toContain("[true,true,true,true,true,true,true,true]");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

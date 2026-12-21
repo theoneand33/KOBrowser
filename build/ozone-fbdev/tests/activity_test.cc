@@ -9,8 +9,13 @@
 int main() {
   using namespace std::chrono_literals;
   using State = ui::EinkActivity::State;
-  ui::EinkActivity activity;
+  ui::EinkActivity activity(false);
   const auto start = ui::EinkActivity::Clock::now();
+  ui::EinkActivity small(true);
+  assert(small.FramesPerSecond(start) == 3);
+  small.Scroll(start);
+  assert(small.FramesPerSecond(start + 333ms) == 6);
+  assert(small.FramesPerSecond(start + 350ms) == 3);
   assert(activity.Get(start) == State::kReading);
   assert(activity.PageWaveform(start) == 5);
   activity.SetLoading(true);
