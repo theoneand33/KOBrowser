@@ -108,12 +108,30 @@ give_back_screen() {
 }
 
 # --- the browser -------------------------------------------------------------
+stop_interrupted_browser() {
+    # Give Chromium time to flush its profile. A hung browser must not
+    # keep the reader suspended indefinitely.
+    kill "$bpid" 2>/dev/null || return
+    for _ in 1 2 3 4 5; do
+        kill -0 "$bpid" 2>/dev/null || return
+        sleep 1
+    done
+    kill -KILL "$bpid" 2>/dev/null
+}
+
+restore_reader() {
+    trap '' HUP INT TERM
+    [ -n "$bpid" ] && stop_interrupted_browser
+    [ -n "${KO_PID:-}" ] && kill -CONT "$KO_PID" 2>/dev/null
+    [ "$mode" = launch ] && give_back_screen
+    rm -f "$PIDFILE"
+}
+
 run_browser() {
     url=${1:-}
     # No URL: the home page from the browser's settings (menu > Browser settings).
     [ -n "$url" ] || url=$(cat "$PROFILE/kindle/home.txt" 2>/dev/null)
     [ -n "$url" ] || url=$URL_DEFAULT
-    if browser_pid >/dev/null; then log "already running"; return 1; fi
     : > "$LOG"
     mkdir -p "$PROFILE" "$TMP/kobrowser-cache"
     fonts_conf
@@ -136,6 +154,7 @@ run_browser() {
     fi
     SCALE=${KOBROWSER_SCALE:-2}
 
+    [ "$interrupted" = 0 ] || exit 143
     log "starting on $DEVICE: $url"
     # KOBROWSER_PRELOAD: a debugging library loaded first (ld.so --preload).
     "$DIR/lib/ld-linux-armhf.so.3" --library-path "$DIR/lib" ${KOBROWSER_PRELOAD:+--preload "$KOBROWSER_PRELOAD"} "$DIR/bin/content_shell" \
@@ -152,28 +171,35 @@ run_browser() {
         --enable-features=NetworkServiceInProcess2 --disable-smooth-scrolling \
         --enable-logging=stderr ${KOBROWSER_FLAGS:-} "$url" >> "$LOG" 2>&1 < /dev/null &
     bpid=$!
-    echo $bpid > "$PIDFILE"
+    trap 'exit 143' HUP INT TERM
+    [ "$interrupted" = 0 ] || exit 143
+    echo "$bpid" > "$PIDFILE"
 
     # Freeze the caller (KOReader) while the browser owns the screen.
     if [ -n "${KO_PID:-}" ]; then
         sleep 2
-        kill -STOP "$KO_PID" 2>/dev/null && log "froze $KO_PID"
+        kill -0 "$bpid" 2>/dev/null && kill -STOP "$KO_PID" 2>/dev/null && log "froze $KO_PID"
     fi
 
-    wait $bpid
+    wait "$bpid"
     rc=$?
+    bpid=
     log "browser exited ($rc)"
-    rm -f "$PIDFILE"
-    [ -n "${KO_PID:-}" ] && kill -CONT "$KO_PID" 2>/dev/null
     return 0
 }
 
 case "${1:-}" in
-    run) shift; run_browser "$@" ;;
-    launch)
+    run|launch)
+        # A second launch must not overwrite the original screen or PID list.
+        if browser_pid >/dev/null; then log "already running"; exit 1; fi
+        mode=$1
         shift
-        take_screen
-        trap 'give_back_screen' EXIT
+        bpid=
+        interrupted=0
+        trap restore_reader EXIT
+        # Finish recording each suspended process before handling a signal.
+        trap 'interrupted=1' HUP INT TERM
+        [ "$mode" = launch ] && take_screen
         run_browser "$@"
         ;;
     stop)

@@ -31,7 +31,8 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
   into a canvas per window; on each frame the damaged rectangle is copied to
   the memory-mapped framebuffer at the window's position, converting to the
   panel's format (8-bit gray on both tested devices, 16 and 32 bpp are also
-  handled).
+  handled). On ARM with NEON the grayscale conversion processes eight pixels
+  at a time, with the same weights for the remaining pixels.
 * **E-ink refresh** (same file). Copying pixels doesn't change an e-ink
   screen; the panel controller must be told to update a region, with a chosen
   waveform. That goes through `libeink`, a tiny library made from
@@ -39,13 +40,14 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
   every Kindle and Kobo generation:
   * Chromium presents up to 60 frames a second, while an e-ink update takes
     hundreds of milliseconds, and updates that overlap on the panel smear. So
-    page updates go through one loop: send an update for everything that
-    changed, wait until the panel has finished it (`eink_wait`), repeat.
-    Changes made in the meantime merge into the next update.
+    one background worker sends each update and waits for the panel to
+    finish it (`eink_wait`). This keeps driver calls off the input thread
+    and prevents a key press from replacing the completion marker of a page
+    update. Pending changes merge by refresh mode in order of first arrival.
   * Page updates use the REAGL waveform (GL16 where unavailable).
   * Once the screen has been still for 500 ms, the area that changed gets one
     high-quality GC16 refresh, which removes leftover ghosting.
-  * Keyboard keys use the fast DU waveform, directly.
+  * Keyboard keys use the fast DU waveform.
 * **Input** (`ozone_platform_fbdev.cc`). Chromium's own evdev code reads the
   touchscreen; the platform lists `/dev/input/event*` itself (Chromium's
   scanner relies on `fnmatch`, which the Kindle's locale breaks), maps touch

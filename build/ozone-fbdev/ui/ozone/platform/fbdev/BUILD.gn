@@ -14,6 +14,7 @@ source_set("fbdev") {
     "client_native_pixmap_factory_fbdev.h",
     "fbdev_bar.cc",
     "fbdev_bar.h",
+    "fbdev_grayscale.h",
     "fbdev_keyboard.cc",
     "fbdev_keyboard.h",
     "fbdev_surface_factory.cc",

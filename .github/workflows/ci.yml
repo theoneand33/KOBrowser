@@ -32,7 +32,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc-arm-linux-gnueabihf libc6-dev-armhf-cross linux-libc-dev-armhf-cross
+            gcc-arm-linux-gnueabihf libc6-dev-armhf-cross linux-libc-dev-armhf-cross \
+            g++-arm-linux-gnueabihf qemu-user
+      - name: Test grayscale conversion on the host and emulated ARM
+        working-directory: build/ozone-fbdev
+        run: |
+          g++ -O3 -I. tests/grayscale_test.cc -o /tmp/grayscale
+          /tmp/grayscale
+          arm-linux-gnueabihf-g++ -O3 -mfpu=neon -static -I. tests/grayscale_test.cc -o /tmp/grayscale-arm
+          qemu-arm /tmp/grayscale-arm
       - name: Build libeink for Kobo and Kindle
         # A build check: release builds use Chromium's clang and sysroot
         # (build/build.sh package), so the library only needs the glibc

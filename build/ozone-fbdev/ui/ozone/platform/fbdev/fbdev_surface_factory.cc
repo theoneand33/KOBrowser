@@ -18,11 +18,13 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/process/kill.h"
 #include "base/process/launch.h"
 #include "base/process/process.h"
 #include "base/strings/string_split.h"
@@ -32,6 +34,7 @@
 #include "base/task/thread_pool.h"
 #include "base/threading/platform_thread.h"
 #include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "skia/ext/legacy_display_globals.h"
 #include "third_party/skia/include/core/SkCanvas.h"
 #include "third_party/skia/include/core/SkImageInfo.h"
@@ -42,6 +45,7 @@
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/vsync_provider.h"
+#include "ui/ozone/platform/fbdev/fbdev_grayscale.h"
 #include "ui/ozone/public/surface_ozone_canvas.h"
 
 namespace ui {
@@ -85,13 +89,15 @@ class Framebuffer {
           static_cast<const uint8_t*>(src.addr(rect.x(), y));
       uint8_t* d =
           base + (y + dy) * fix_.line_length + (rect.x() + dx) * bpp / 8;
+      if (bpp == 8) {
+        ConvertToGray(s, d, rect.width(), bgra);
+        continue;
+      }
       for (int x = 0; x < rect.width(); ++x, s += 4) {
         const uint32_t r = bgra ? s[2] : s[0];
         const uint32_t g = s[1];
         const uint32_t b = bgra ? s[0] : s[2];
-        if (bpp == 8) {
-          d[x] = static_cast<uint8_t>((r * 77 + g * 151 + b * 28) >> 8);
-        } else if (bpp == 16) {
+        if (bpp == 16) {
           reinterpret_cast<uint16_t*>(d)[x] = static_cast<uint16_t>(
               ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
         } else if (bpp == 32) {
@@ -106,49 +112,45 @@ class Framebuffer {
     }
   }
 
-  // Asks the panel to refresh |rect|. With libeink this is a direct ioctl;
-  // with the $FBDEV_REFRESH command, requests arriving while a refresh runs
-  // are merged into the next one.
-  void Refresh(const gfx::Rect& rect, RefreshMode mode) {
-    if (eink_refresh_) {
-      gfx::Rect r = rect;
-      r.Intersect(gfx::Rect(size()));
-      if (r.IsEmpty()) {
-        return;
-      }
-      if (mode == RefreshMode::kAuto) {
-        QueuePageRefresh(r);
-        return;
-      }
-      {
-        base::AutoLock lock(eink_lock_);
-        eink_refresh_(r.y(), r.x(), r.width(), r.height(),
-                      static_cast<int>(mode));
-      }
-      if (mode == RefreshMode::kFast) {
-        ScheduleSettle(r);
-      }
+  // Never wait for the panel on an input or compositor thread. Keep one
+  // pending region per waveform, in arrival order so neither keys nor page
+  // updates can starve the other. The command backend has only one mode.
+  void Refresh(gfx::Rect rect, RefreshMode mode) {
+    if (!eink_refresh_ && refresh_cmd_.empty()) {
       return;
     }
-    if (refresh_cmd_.empty()) {
+    rect.Intersect(gfx::Rect(size()));
+    if (rect.IsEmpty()) {
       return;
     }
-    scoped_refptr<base::SequencedTaskRunner> runner;
-    {
-      base::AutoLock lock(lock_);
-      pending_.Union(rect);
-      // Created lazily: the first Get() can run before the thread pool exists.
-      if (!refresh_runner_) {
-        refresh_runner_ = base::ThreadPool::CreateSequencedTaskRunner(
-            {base::MayBlock(), base::WithBaseSyncPrimitives(),
-             base::TaskPriority::USER_BLOCKING,
-             base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN});
-      }
-      runner = refresh_runner_;
+    if (!eink_refresh_) {
+      mode = RefreshMode::kAuto;
     }
-    runner->PostTask(FROM_HERE,
-                              base::BindOnce(&Framebuffer::RunRefresh,
-                                             base::Unretained(this)));
+
+    base::AutoLock lock(lock_);
+    for (auto& update : pending_) {
+      if (update.mode == mode) {
+        update.rect.Union(rect);
+        return;
+      }
+    }
+    pending_.push_back({rect, mode});
+    if (running_) {
+      return;
+    }
+    // Get() can run before the thread pool exists.
+    if (!refresh_runner_) {
+      refresh_runner_ = base::ThreadPool::CreateSequencedTaskRunner(
+          {base::MayBlock(), base::WithBaseSyncPrimitives(),
+           base::TaskPriority::USER_BLOCKING,
+           base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN});
+    }
+    running_ = refresh_runner_->PostTask(
+        FROM_HERE, base::BindOnce(&Framebuffer::RunRefresh,
+                                  base::Unretained(this)));
+    if (!running_) {
+      pending_.clear();  // The pool is shutting down.
+    }
   }
 
  private:
@@ -197,31 +199,10 @@ class Framebuffer {
                  << ", refresh: " << (getenv("FBDEV_REFRESH") ?: "(none)");
   }
 
-  // Page updates. Chromium presents up to 60 frames a second, an e-ink
-  // update takes hundreds of milliseconds, and overlapping updates smear. So
-  // one update at a time: send it, wait until the panel has finished, then
-  // send everything that changed meanwhile as one. The waveform is
-  // FBDEV_WAVEFORM: reagl (default; GL16 where missing), gl16, du (fastest,
-  // ghosts), auto (the controller picks).
-  void QueuePageRefresh(const gfx::Rect& r) {
-    scoped_refptr<base::SequencedTaskRunner> runner;
-    {
-      base::AutoLock lock(lock_);
-      page_rect_.Union(r);
-      if (page_refresh_running_) {
-        return;  // picked up by the running loop
-      }
-      page_refresh_running_ = true;
-      if (!page_runner_) {
-        page_runner_ = base::ThreadPool::CreateSequencedTaskRunner(
-            {base::MayBlock(), base::TaskPriority::USER_BLOCKING,
-             base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN});
-      }
-      runner = page_runner_;
-    }
-    runner->PostTask(FROM_HERE, base::BindOnce(&Framebuffer::PageRefreshLoop,
-                                               base::Unretained(this)));
-  }
+  struct Update {
+    gfx::Rect rect;
+    RefreshMode mode;
+  };
 
   static int PageWaveform() {
     static const int mode = [] {
@@ -235,98 +216,79 @@ class Framebuffer {
     return mode;
   }
 
-  void PageRefreshLoop() {
-    for (;;) {
-      gfx::Rect r;
-      {
-        base::AutoLock lock(lock_);
-        r = page_rect_;
-        page_rect_ = gfx::Rect();
-        if (r.IsEmpty()) {
-          page_refresh_running_ = false;
-          return;
-        }
+  // Only the refresh sequence calls FBInk. eink_wait uses LAST_MARKER,
+  // so another submission between refresh and wait would change its target.
+  void UpdatePanel(const gfx::Rect& r, RefreshMode mode) {
+    const int waveform = mode == RefreshMode::kAuto ? PageWaveform()
+                                                    : static_cast<int>(mode);
+    if (eink_refresh_(r.y(), r.x(), r.width(), r.height(), waveform) < 0) {
+      // A rejected update has no completion marker to wait for.
+      LOG(ERROR) << "fbdev: panel refresh failed";
+      if (!refresh_cmd_.empty()) {
+        RunCommand(r);
+        return;
       }
-      {
-        base::AutoLock lock(eink_lock_);
-        eink_refresh_(r.y(), r.x(), r.width(), r.height(), PageWaveform());
-      }
-      if (eink_wait_) {
-        eink_wait_();  // not under eink_lock_: keys may refresh meanwhile
-      } else {
-        base::PlatformThread::Sleep(base::Milliseconds(150));
-      }
-      ScheduleSettle(r);
-    }
-  }
-
-  // Fast updates (scrolling, typing) leave ghosts of the previous image on
-  // the panel, worse on some Kindles. Once the screen has been still for
-  // FBDEV_SETTLE_MS (default 500, 0 = off), the area that changed gets one
-  // high-quality refresh (GC16, no flash).
-  void ScheduleSettle(const gfx::Rect& r) {
-    static const int delay_ms = [] {
-      const char* env = getenv("FBDEV_SETTLE_MS");
-      return env ? atoi(env) : 500;
-    }();
-    if (delay_ms <= 0) {
+    } else if (eink_wait_ && eink_wait_() >= 0) {
       return;
     }
-    scoped_refptr<base::SequencedTaskRunner> runner;
-    uint64_t generation;
-    {
-      base::AutoLock lock(lock_);
-      settle_rect_.Union(r);
-      generation = ++settle_generation_;
-      if (!settle_runner_) {
-        settle_runner_ = base::ThreadPool::CreateSequencedTaskRunner(
-            {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
-             base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN});
-      }
-      runner = settle_runner_;
-    }
-    runner->PostDelayedTask(
-        FROM_HERE,
-        base::BindOnce(&Framebuffer::Settle, base::Unretained(this),
-                       generation),
-        base::Milliseconds(delay_ms));
-  }
-
-  void Settle(uint64_t generation) {
-    gfx::Rect r;
-    {
-      base::AutoLock lock(lock_);
-      if (generation != settle_generation_) {
-        return;  // the screen changed again since; a later task will do it
-      }
-      r = settle_rect_;
-      settle_rect_ = gfx::Rect();
-    }
-    if (!r.IsEmpty()) {
-      base::AutoLock lock(eink_lock_);
-      eink_refresh_(r.y(), r.x(), r.width(), r.height(),
-                    static_cast<int>(RefreshMode::kFull));
-    }
+    // Pace submissions if the driver cannot report completion.
+    base::PlatformThread::Sleep(base::Milliseconds(150));
   }
 
   void RunRefresh() {
-    gfx::Rect r;
+    static const int settle_ms = [] {
+      const char* env = getenv("FBDEV_SETTLE_MS");
+      return env ? atoi(env) : 500;
+    }();
+    for (;;) {
+      Update update;
+      {
+        base::AutoLock lock(lock_);
+        if (pending_.empty()) {
+          running_ = false;
+          break;
+        }
+        update = pending_.front();
+        pending_.erase(pending_.begin());
+      }
+      if (!eink_refresh_) {
+        RunCommand(update.rect);
+        continue;
+      }
+      UpdatePanel(update.rect, update.mode);
+      if (settle_ms > 0 && (update.mode == RefreshMode::kAuto ||
+                            update.mode == RefreshMode::kFast)) {
+        settle_rect_.Union(update.rect);
+      }
+    }
+    // Arm one cleanup after the burst, measured from panel completion.
+    if (!settle_rect_.IsEmpty()) {
+      settle_timer_.Start(FROM_HERE, base::Milliseconds(settle_ms), this,
+                          &Framebuffer::Settle);
+    }
+  }
+
+  void Settle() {
     {
       base::AutoLock lock(lock_);
-      r = pending_;
-      pending_ = gfx::Rect();
+      if (running_) {
+        return;  // A new burst is queued and will restart the timer.
+      }
     }
-    r.Intersect(gfx::Rect(size()));
-    if (r.IsEmpty()) {
-      return;
-    }
+    UpdatePanel(settle_rect_, RefreshMode::kFull);
+    settle_rect_ = gfx::Rect();
+  }
+
+  void RunCommand(const gfx::Rect& r) {
     std::vector<std::string> argv = refresh_cmd_;
     argv.push_back(base::StringPrintf("top=%d,left=%d,width=%d,height=%d",
                                       r.y(), r.x(), r.width(), r.height()));
     base::Process p = base::LaunchProcess(argv, base::LaunchOptions());
-    if (p.IsValid()) {
-      int code;
-      p.WaitForExit(&code);
+    // A stuck helper must not stop all subsequent screen updates.
+    if (p.IsValid() && !p.WaitForExitWithTimeout(base::Seconds(5), nullptr)) {
+      LOG(ERROR) << "fbdev: refresh command timed out";
+      p.Terminate(1, /*wait=*/false);
+      base::EnsureProcessTerminated(std::move(p));
     }
   }
 
@@ -338,16 +300,13 @@ class Framebuffer {
   int (*eink_refresh_)(int top, int left, int width, int height,
                        int mode) = nullptr;
   int (*eink_wait_)() = nullptr;
-  base::Lock eink_lock_;  // one ioctl at a time on the shared fd
-  scoped_refptr<base::SequencedTaskRunner> refresh_runner_;  // Guarded by |lock_|.
   base::Lock lock_;
-  gfx::Rect pending_;  // Guarded by |lock_|.
-  gfx::Rect settle_rect_;  // Guarded by |lock_|.
-  gfx::Rect page_rect_;  // Guarded by |lock_|.
-  bool page_refresh_running_ = false;  // Guarded by |lock_|.
-  scoped_refptr<base::SequencedTaskRunner> page_runner_;  // Guarded by |lock_|.
-  uint64_t settle_generation_ = 0;  // Guarded by |lock_|.
-  scoped_refptr<base::SequencedTaskRunner> settle_runner_;  // Guarded by |lock_|.
+  scoped_refptr<base::SequencedTaskRunner> refresh_runner_;  // Guarded by |lock_|.
+  std::vector<Update> pending_;  // Guarded by |lock_|.
+  bool running_ = false;  // Guarded by |lock_|.
+  // Only accessed on |refresh_runner_|.
+  gfx::Rect settle_rect_;
+  base::OneShotTimer settle_timer_;
 };
 
 // Screen position of each window, set on the UI thread by the platform and
