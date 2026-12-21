@@ -60,4 +60,6 @@ test("turn pages in the document and reader, then restore the document", async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
+// Headless Chromium runs jitless and lays out a 450 kB overflow article;
+// on CI runners that takes several seconds, past bun's 5 s default.
+}, 30_000);
