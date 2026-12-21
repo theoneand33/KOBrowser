@@ -8,8 +8,11 @@
 # * V8 lite mode is not usable: Blink needs WebAssembly, and lite mode +
 #   Wasm needs the DrumBrake interpreter, which V8 supports only on 64-bit.
 #   The browser runs with --jitless instead (no JIT code at runtime).
-# * The X11 platform is still compiled in (the project started as an X11
-#   build); it is unused. Turning it off needs a full rebuild and a re-test.
+# * use_v8_context_snapshot is off: generating v8_context_snapshot.bin builds
+#   all of Blink a second time for the x86 host, about 36% of the build
+#   steps. Without it each page and iframe sets up its JavaScript bindings
+#   at runtime instead of loading them (estimated tens of ms per frame on
+#   these CPUs, not yet measured on a device).
 
 target_os = "linux"
 target_cpu = "arm"
@@ -30,12 +33,13 @@ chrome_pgo_phase = 0
 use_remoteexec = false
 
 v8_enable_lite_mode = false
+use_v8_context_snapshot = false
 
 # Ozone: the framebuffer platform (build/ozone-fbdev/apply.sh adds the arg).
 use_ozone = true
 ozone_auto_platforms = false
-ozone_platform = "x11"
-ozone_platform_x11 = true
+ozone_platform = "fbdev"
+ozone_platform_x11 = false
 ozone_platform_headless = true
 ozone_platform_fbdev = true
 use_gtk = false
@@ -68,6 +72,8 @@ enable_swiftshader_vulkan = false
 use_dawn = false
 skia_use_dawn = false
 angle_build_tests = false
+angle_enable_vulkan = false
+angle_enable_swiftshader = false
 
 # WebRTC extras: screen capture (also drops Xcomposite/Xdamage), samples, tools.
 rtc_use_x11_extensions = false

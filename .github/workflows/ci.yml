@@ -77,7 +77,7 @@ jobs:
       - name: Shell scripts
         run: |
           shellcheck -S error \
-            build/build.sh build/package_bundle.sh build/eink/build.sh \
+            build/build.sh build/package_bundle.sh build/eink/build.sh build/stamp_sources.sh \
             build/ozone-fbdev/apply.sh build/kindle-shell/apply.sh \
             package/build.sh package/kobrowser/run.sh \
             package/kindle/documents/KOBrowser.sh tools/build.sh

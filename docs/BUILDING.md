@@ -160,9 +160,13 @@ Two GitHub Actions workflows live in `.github/workflows/`:
   `v*` tag or by hand (Actions → Release build → Run workflow). A full build
   takes 12-14 hours on a 4-core runner and a job may run 6, so it is a chain of
   up to six jobs (`build-part.yml`). Each fetches Chromium again (about 16
-  minutes), sets all source timestamps to one fixed date, restores the build
-  directory the previous job saved as an artifact, and compiles until its time
-  is up. The job that finishes packages the zips; the rest are skipped. The
+  minutes), restores the build directory the previous job saved as an
+  artifact, gives the sources fixed timestamps (`build/stamp_sources.sh`), and
+  compiles until its time is up. The job that finishes packages the zips; the
+  rest are skipped. It also saves its build directory as
+  `build-state-seed-<Chromium release>` (kept 90 days), and the first job of
+  the next build of the same Chromium release starts from it, so a release
+  that only changes this project's files is rebuilt in one job. The
   zips are kept as the run's `kobrowser-dist` artifact; for a tag, the workflow
   also publishes the GitHub release with them and a provenance attestation.
 
