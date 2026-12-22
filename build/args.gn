@@ -74,6 +74,8 @@ skia_use_dawn = false
 angle_build_tests = false
 angle_enable_vulkan = false
 angle_enable_swiftshader = false
+# ANGLE needs at least one backend to compile; null is the no-GPU one.
+angle_enable_null = true
 
 # WebRTC extras: screen capture (also drops Xcomposite/Xdamage), samples, tools.
 rtc_use_x11_extensions = false
