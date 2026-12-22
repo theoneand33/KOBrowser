@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Browser
+* Toolbar and menu buttons work when held for half a second or longer; such
+  taps used to be ignored.
+
+### E-ink
+* Toolbar buttons and the menu react faster: they use the fast waveform and go
+  ahead of waiting page updates.
+
 ## [0.1.1] - 2026-12-23
 
 ### Browser

@@ -42,6 +42,8 @@ jobs:
         run: |
           g++ -std=c++20 -O3 -I. tests/activity_test.cc -o /tmp/activity
           /tmp/activity
+          g++ -std=c++20 -O3 -I. tests/refresh_queue_test.cc -o /tmp/refresh-queue
+          /tmp/refresh-queue
           g++ -O3 -I. tests/grayscale_test.cc -o /tmp/grayscale
           /tmp/grayscale
           arm-linux-gnueabihf-g++ -O3 -mfpu=neon -static -I. tests/grayscale_test.cc -o /tmp/grayscale-arm

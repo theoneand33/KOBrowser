@@ -49,6 +49,7 @@
 #include "ui/gfx/vsync_provider.h"
 #include "ui/ozone/platform/fbdev/eink_activity.h"
 #include "ui/ozone/platform/fbdev/fbdev_grayscale.h"
+#include "ui/ozone/platform/fbdev/fbdev_refresh_queue.h"
 #include "ui/ozone/public/surface_ozone_canvas.h"
 
 namespace ui {
@@ -126,9 +127,9 @@ class Framebuffer {
     return bpp == 8 ? changed : on_screen;
   }
 
-  // Never wait for the panel on an input or compositor thread. Keep one
-  // pending region per waveform, in arrival order so neither keys nor page
-  // updates can starve the other. The command backend has only one mode.
+  // Never wait for the panel on an input or compositor thread. The queue
+  // keeps keys and taps ahead of page updates. The command backend has only
+  // one mode.
   void Refresh(gfx::Rect rect, RefreshMode mode) {
     if (!eink_refresh_ && refresh_cmd_.empty()) {
       return;
@@ -142,13 +143,7 @@ class Framebuffer {
     }
 
     base::AutoLock lock(lock_);
-    for (auto& update : pending_) {
-      if (update.mode == mode) {
-        update.rect.Union(rect);
-        return;
-      }
-    }
-    pending_.push_back({rect, mode});
+    pending_.Add(rect, mode);
     if (running_) {
       return;
     }
@@ -219,11 +214,6 @@ class Framebuffer {
                  << ", refresh: " << (getenv("FBDEV_REFRESH") ?: "(none)");
   }
 
-  struct Update {
-    gfx::Rect rect;
-    RefreshMode mode;
-  };
-
   uint8_t* GrayRow(int y) {
     return mem_ + (var_.yoffset + y) * fix_.line_length + var_.xoffset;
   }
@@ -287,15 +277,14 @@ class Framebuffer {
       return env ? atoi(env) : 500;
     }();
     for (;;) {
-      Update update;
+      RefreshQueue<gfx::Rect>::Update update;
       {
         base::AutoLock lock(lock_);
         if (pending_.empty()) {
           running_ = false;
           break;
         }
-        update = pending_.front();
-        pending_.erase(pending_.begin());
+        update = pending_.Take();
       }
       if (!eink_refresh_) {
         RunCommand(update.rect);
@@ -353,7 +342,7 @@ class Framebuffer {
   int (*eink_wait_)() = nullptr;
   base::Lock lock_;
   scoped_refptr<base::SequencedTaskRunner> refresh_runner_;  // Guarded by |lock_|.
-  std::vector<Update> pending_;  // Guarded by |lock_|.
+  RefreshQueue<gfx::Rect> pending_;  // Guarded by |lock_|.
   bool running_ = false;  // Guarded by |lock_|.
   // Only accessed on |refresh_runner_|.
   gfx::Rect settle_rect_;
@@ -453,7 +442,9 @@ class FbdevCanvas : public SurfaceOzoneCanvas {
     const gfx::Rect changed = fb->Blit(pixmap, r, origin + r.OffsetFromOrigin());
     // The panel may still show the previous application on the first swap.
     fb->Refresh(first_frame_ ? r + origin.OffsetFromOrigin() : changed,
-                RefreshMode::kAuto);
+                eink_activity.Get() == EinkActivity::State::kTapping
+                    ? RefreshMode::kFast
+                    : RefreshMode::kAuto);
     first_frame_ = false;
   }
   std::unique_ptr<gfx::VSyncProvider> CreateVSyncProvider() override {

@@ -177,15 +177,45 @@ class TabObserver : public WebContentsObserver {
   base::RepeatingClosure on_navigated_;
 };
 
+// A button for fingers on a slow screen.
+class TapButton : public views::Button {
+  METADATA_HEADER(TapButton, views::Button)
+
+ public:
+  using views::Button::Button;
+
+  void OnGestureEvent(ui::GestureEvent* event) override {
+    // Views only clicks on kGestureTap, but a finger held for 500 ms ends in
+    // kGestureLongTap. On e-ink people hold until they see the button react.
+    if (event->type() == ui::EventType::kGestureLongTap &&
+        GetState() == STATE_PRESSED) {
+      NotifyClick(*event);
+      event->SetHandled();
+      return;
+    }
+    views::Button::OnGestureEvent(event);
+  }
+
+  void StateChanged(ButtonState old_state) override {
+    if (GetState() == STATE_PRESSED || old_state == STATE_PRESSED) {
+      ui::eink_activity.Tap();
+    }
+    SchedulePaint();
+  }
+};
+
+BEGIN_METADATA(TapButton)
+END_METADATA
+
 // A toolbar button with a drawn icon (no fonts needed). Inverts while held.
-class IconButton : public views::Button {
-  METADATA_HEADER(IconButton, views::Button)
+class IconButton : public TapButton {
+  METADATA_HEADER(IconButton, TapButton)
 
  public:
   enum class Icon { kBack, kForward, kPageUp, kPageDown, kReload, kStop, kMenu, kExit };
 
   IconButton(Icon icon, const std::u16string& name, PressedCallback callback)
-      : views::Button(std::move(callback)), icon_(icon) {
+      : TapButton(std::move(callback)), icon_(icon) {
     SetFocusBehavior(FocusBehavior::NEVER);
     SetPreferredSize(gfx::Size(kButtonWidth, kToolbarHeight));
     SetTooltipText(name);
@@ -282,8 +312,6 @@ class IconButton : public views::Button {
     }
   }
 
-  void StateChanged(ButtonState old_state) override { SchedulePaint(); }
-
  private:
   Icon icon_;
 };
@@ -345,14 +373,14 @@ GURL AddressToURL(std::u16string_view text16) {
 }
 
 // One row of the popup menu: text, inverted while held.
-class MenuRow : public views::Button {
-  METADATA_HEADER(MenuRow, views::Button)
+class MenuRow : public TapButton {
+  METADATA_HEADER(MenuRow, TapButton)
 
  public:
   MenuRow(const std::u16string& text,
           const gfx::FontList& font,
           PressedCallback callback)
-      : views::Button(std::move(callback)), text_(text), font_(font) {
+      : TapButton(std::move(callback)), text_(text), font_(font) {
     SetFocusBehavior(FocusBehavior::NEVER);
     GetViewAccessibility().SetName(text);
   }
@@ -377,8 +405,6 @@ class MenuRow : public views::Button {
                                           : kDisabled,
                            text);
   }
-
-  void StateChanged(ButtonState old_state) override { SchedulePaint(); }
 
  private:
   static constexpr int kHeight = 48;
@@ -450,9 +476,11 @@ class PopupMenu : public ui::EventHandler {
     widget_->SetContentsView(std::move(contents));
     widget_->GetNativeWindow()->GetRootWindow()->AddPreTargetHandler(this);
     widget_->Show();
+    ui::eink_activity.Tap();
   }
 
   ~PopupMenu() override {
+    ui::eink_activity.Tap();  // The page shows again.
     if (widget_) {
       widget_->GetNativeWindow()->GetRootWindow()->RemovePreTargetHandler(
           this);

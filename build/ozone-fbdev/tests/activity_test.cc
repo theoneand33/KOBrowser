@@ -31,4 +31,14 @@ int main() {
   assert(activity.Get(start + 600ms) == State::kLoading);
   activity.SetLoading(false);
   assert(activity.Get(start + 600ms) == State::kReading);
+  // A tap is answered fast, also while the page loads or scrolls, and for as
+  // long as two frames at the low-memory rate.
+  activity.SetLoading(true);
+  activity.Scroll(start + 1000ms);
+  activity.Tap(start + 1000ms);
+  assert(activity.Get(start + 1000ms) == State::kTapping);
+  assert(activity.Get(start + 1667ms) == State::kTapping);
+  assert(activity.PageWaveform(start + 1667ms) == 1);
+  assert(activity.FramesPerSecond(start + 1667ms) == 8);
+  assert(activity.Get(start + 1700ms) == State::kLoading);
 }

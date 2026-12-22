@@ -11,6 +11,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/native_ui_types.h"
+#include "ui/ozone/platform/fbdev/fbdev_refresh_queue.h"
 #include "ui/ozone/platform/headless/headless_surface_factory.h"
 
 class SkPixmap;
@@ -42,14 +43,6 @@ gfx::Size GetFramebufferSize();
 void FramebufferPaint(const SkPixmap& src,
                       const gfx::Rect& src_rect,
                       const gfx::Point& dst);
-
-// E-ink waveform choice (values match libeink's eink_refresh modes).
-enum class RefreshMode {
-  kAuto = 0,   // the controller picks from the content
-  kFast = 1,   // black & white, fast (DU): typing, scrolling
-  kFull = 2,   // full quality (GC16)
-  kFlash = 3,  // full quality with a flash, clears ghosting
-};
 
 // Refreshes |rect| (screen coordinates) on the e-ink panel.
 void FramebufferRefresh(const gfx::Rect& rect, RefreshMode mode);

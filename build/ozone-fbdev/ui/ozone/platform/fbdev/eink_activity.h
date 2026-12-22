@@ -25,7 +25,7 @@ inline bool LowMemoryProfile() {
 class EinkActivity {
  public:
   using Clock = std::chrono::steady_clock;
-  enum class State { kReading, kLoading, kScrolling };
+  enum class State { kReading, kLoading, kScrolling, kTapping };
 
   explicit EinkActivity(bool low_memory = LowMemoryProfile())
       : normal_fps_(low_memory ? 3 : 5), scroll_fps_(low_memory ? 6 : 8) {}
@@ -36,7 +36,17 @@ class EinkActivity {
     const auto until = now + std::chrono::milliseconds(350);
     scroll_until_.store(until.time_since_epoch().count());
   }
+  // A toolbar button or menu changed in answer to a finger.
+  void Tap(Clock::time_point now = Clock::now()) {
+    // The change is drawn up to two frames later: one to reach the next frame,
+    // one more while the page in the same window is busy. At 3 Hz: 667 ms.
+    const auto until = now + std::chrono::milliseconds(700);
+    tap_until_.store(until.time_since_epoch().count());
+  }
   State Get(Clock::time_point now = Clock::now()) const {
+    if (now.time_since_epoch().count() < tap_until_.load()) {
+      return State::kTapping;
+    }
     if (now.time_since_epoch().count() < scroll_until_.load()) {
       return State::kScrolling;
     }
@@ -46,6 +56,7 @@ class EinkActivity {
   // Values match the stable libeink interface.
   int PageWaveform(Clock::time_point now = Clock::now()) const {
     switch (Get(now)) {
+      case State::kTapping:
       case State::kScrolling:
         return 1;  // DU
       case State::kLoading:
@@ -57,7 +68,10 @@ class EinkActivity {
   }
 
   int FramesPerSecond(Clock::time_point now = Clock::now()) const {
-    return Get(now) == State::kScrolling ? scroll_fps_ : normal_fps_;
+    const State state = Get(now);
+    return state == State::kScrolling || state == State::kTapping
+               ? scroll_fps_
+               : normal_fps_;
   }
 
  private:
@@ -65,6 +79,7 @@ class EinkActivity {
   const int scroll_fps_;
   std::atomic<bool> loading_{false};
   std::atomic<Clock::rep> scroll_until_{0};
+  std::atomic<Clock::rep> tap_until_{0};
 };
 
 inline EinkActivity eink_activity;
