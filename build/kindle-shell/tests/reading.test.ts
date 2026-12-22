@@ -28,8 +28,8 @@ test("turn pages in the document and reader, then restore the document", async (
       const original = scrollY;
       ${reader};
       const dialog = document.querySelector("dialog");
-      const article = dialog.open && dialog.innerText.includes("Article text") &&
-                      !dialog.innerText.includes("Navigation");
+      const article = dialog.open && dialog.textContent.includes("Article text") &&
+                      !dialog.textContent.includes("Navigation");
       ${page}(1);
       const down = dialog.scrollTop;
       ${page}(-1);
@@ -62,4 +62,81 @@ test("turn pages in the document and reader, then restore the document", async (
   }
 // Headless Chromium runs jitless and lays out a 450 kB overflow article;
 // on CI runners that takes several seconds, past bun's 5 s default.
+}, 30_000);
+
+test("paging through a long article in the reader shows every line", async () => {
+  const dir = mkdtempSync(tmpdir() + "/kobrowser-reader-");
+  try {
+    const chrome = Bun.which("google-chrome") ?? Bun.which("chromium");
+    if (!chrome) throw Error("Install Chromium or Google Chrome for the reader test");
+    const source = await Bun.file(import.meta.dir + "/../content/shell/browser/reading.h").text();
+    const script = (name: string) => source.split(name + '[] = uR"JS(')[1].split(')JS"')[0];
+    await Bun.write(dir + "/long.html", `<!doctype html><article></article><script>
+      // Lines of very different lengths, so the height guesses are wrong.
+      const lines = Array.from({length: 900}, (_, i) => "#" + i + "# " + "word ".repeat(i * 37 % 90));
+      document.querySelector("article").innerText = lines.join("\\n");
+      const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const check = async () => {
+        ${script("kReader")}(false);
+        const dialog = document.querySelector("dialog");
+        const same = dialog.textContent === document.querySelector("article").innerText.trim();
+        // Position in the whole text of the character at the given height.
+        const at = y => {
+          const caret = document.caretPositionFromPoint(24, y);
+          let before = 0;
+          for (const block of dialog.children) {
+            if (block.contains(caret.offsetNode)) return before + caret.offset;
+            before += block.textContent.length;
+          }
+          return -1;
+        };
+        await frame();
+        let turns = 0, gaps = 0, bottom = 0;
+        for (let last = -1; dialog.scrollTop !== last && turns < 500; turns++) {
+          last = dialog.scrollTop;
+          const top = turns ? at(2) : 0;
+          if (top < 0 || top > bottom) gaps++;
+          bottom = at(dialog.clientHeight - 24);
+          ${script("kTurnPage")}(1);
+          await frame();
+        }
+        const end = dialog.lastChild.getBoundingClientRect().bottom <= dialog.clientHeight;
+        return JSON.stringify({same, blocks: dialog.children.length > 5, turns: turns > 20, gaps, end});
+      };
+      </script>`);
+    // --dump-dom draws no frames, and blocks are laid out as they are drawn.
+    const browser = Bun.spawn([chrome, "--headless", "--no-sandbox", "--disable-gpu",
+      "--js-flags=--jitless", "--user-data-dir=" + dir + "/profile", "--window-size=632,795",
+      "--remote-debugging-port=0", pathToFileURL(dir + "/long.html").href], { stderr: "ignore" });
+    try {
+      let port = "";
+      while (!port) {
+        await Bun.sleep(50);
+        port = (await Bun.file(dir + "/profile/DevToolsActivePort").text().catch(() => "")).split("\n")[0];
+      }
+      let page;
+      while (!page) {
+        const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json() as
+          { url: string; webSocketDebuggerUrl: string }[];
+        page = targets.find(t => t.url.endsWith("/long.html"));
+      }
+      const socket = new WebSocket(page.webSocketDebuggerUrl);
+      await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+      const evaluate = async (expression: string) => {
+        const reply = new Promise<string>(resolve => socket.onmessage = ({ data }) => resolve(String(data)));
+        socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate",
+          params: { expression, awaitPromise: true, returnByValue: true } }));
+        return JSON.parse(await reply).result;
+      };
+      while ((await evaluate("typeof check")).result.value !== "function") await Bun.sleep(50);
+      const { result, exceptionDetails } = await evaluate("check()");
+      expect(exceptionDetails).toBeUndefined();
+      expect(JSON.parse(result.value)).toEqual({ same: true, blocks: true, turns: true, gaps: 0, end: true });
+    } finally {
+      browser.kill();
+      await browser.exited;
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }, 30_000);

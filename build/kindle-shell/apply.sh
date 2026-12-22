@@ -27,7 +27,8 @@ if s != open(p).read():
 PY
 
 # Apply the Chromium changes to either a fresh or previously patched checkout.
-for patch in "$HERE/../patches/eink.patch" "$HERE/../patches/software_images.patch"; do
+for name in eink software_images software_compositor storage_in_process; do
+    patch=$HERE/../patches/$name.patch
     if ! git -C "$SRC" apply --reverse --check "$patch" 2>/dev/null; then
         git -C "$SRC" apply "$patch"
     fi

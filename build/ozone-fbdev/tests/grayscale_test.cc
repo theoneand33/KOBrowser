@@ -28,23 +28,30 @@ bool CheckRow(int width, bool bgra, int r, int g) {
 
 bool CheckDamage() {
   uint8_t pixels[131 * 4] = {};
+  uint8_t shadow[133] = {};
   uint8_t screen[133] = {};
-  screen[0] = 1;
-  screen[132] = 2;
+  shadow[0] = screen[0] = 1;
+  shadow[132] = screen[132] = 2;
   pixels[3] = 255;  // Changing alpha alone cannot change the panel.
-  auto span = ui::UpdateGrayRow(pixels, screen + 1, 131, true);
+  auto update = [&] {
+    return ui::UpdateGrayRow(pixels, shadow + 1, screen + 1, 131, true);
+  };
+  auto span = update();
   if (span.left != span.right) {
     return false;
   }
   pixels[64 * 4] = 255;
   pixels[130 * 4 + 2] = 255;
-  span = ui::UpdateGrayRow(pixels, screen + 1, 131, true);
+  span = update();
   if (span.left != 64 || span.right != 131 || screen[65] != 27 ||
-      screen[131] != 76 || screen[0] != 1 || screen[132] != 2) {
+      screen[131] != 76 || memcmp(shadow, screen, sizeof(screen)) != 0 ||
+      screen[0] != 1 || screen[132] != 2) {
     return false;
   }
-  span = ui::UpdateGrayRow(pixels, screen + 1, 131, true);
-  return span.left == span.right;
+  // Unchanged rows must not touch the framebuffer, not even to read it.
+  screen[65] = 99;
+  span = update();
+  return span.left == span.right && screen[65] == 99;
 }
 
 }  // namespace

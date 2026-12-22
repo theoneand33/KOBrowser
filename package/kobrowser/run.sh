@@ -181,10 +181,11 @@ run_browser() {
     # the touchscreen). Chromium has its own language settings.
     unset LD_PRELOAD LD_LIBRARY_PATH DISPLAY LANG LC_ALL LANGUAGE LOCPATH
 
-    # Screen size for the window (the backend fills the screen anyway)
-    W=1264 H=1680
+    # Raster tiles as wide as the page need fewer passes over its contents
+    # than the default 256x256 (bench/README.md).
+    W=1264
     if [ -r /sys/class/graphics/fb0/virtual_size ]; then
-        W=$(cut -d, -f1 /sys/class/graphics/fb0/virtual_size)
+        IFS=, read -r W _ < /sys/class/graphics/fb0/virtual_size
     fi
     SCALE=${KOBROWSER_SCALE:-2}
 
@@ -201,6 +202,7 @@ run_browser() {
         --disable-gpu --in-process-gpu --disable-gpu-compositing --disable-software-rasterizer \
         --enable-low-end-device-mode --disable-site-isolation-trials --renderer-process-limit=1 \
         --force-device-scale-factor="$SCALE" \
+        --default-tile-width="$W" --default-tile-height=512 \
         --disable-background-networking --disable-component-update --mute-audio \
         --disable-features=BackForwardCache --enable-features=NetworkServiceInProcess2 --disable-smooth-scrolling \
         --enable-logging=stderr ${KOBROWSER_FLAGS:-} "$url" >> "$LOG" 2>&1 < /dev/null &

@@ -80,6 +80,8 @@ All changes are applied by scripts that are safe to run again:
 | `content/shell/browser/kindle_browser_data.{h,cc}` (new), `content/shell/BUILD.gn` | bookmarks, history, settings and their pages | same |
 | `content/shell/browser/reading.h` (new) | reader and page turns | same |
 | Chromium shell, Blink, Views and cc | cache limits, popup handling, motion and Lite Mode | `build/patches/eink.patch` |
+| `components/viz/service/display/direct_renderer.cc`, `skia/BUILD.gn` | raster tiles are copied to the screen, not filtered | `build/patches/software_compositor.patch` |
+| `content/shell/browser/shell_content_browser_client.cc` | the storage service runs in the browser process | `build/patches/storage_in_process.patch` |
 | `base/allocator/partition_allocator/.../page_allocator_internals_posix.h` | works on kernels built without `madvise()` (Kobo Libra 2) | `build/patches/apply_pa_no_madvise.py` |
 | `.gn`, `kindle_root/BUILD.gn` (new) | a build graph rooted at `content_shell` only (avoids `//chrome`) | `build/build.sh gen` |
 
@@ -120,6 +122,8 @@ Useful while developing:
   `http://localhost:9222` on your computer.
 * **Input log**: `FBDEV_DEBUG_INPUT=1` logs every touch event reaching the
   browser, with screen coordinates.
+* **Benchmarks**: see [`bench/`](../bench/README.md). They run on the build
+  machine, without a device.
 * **Debugging tools**: see [`tools/`](../tools/README.md): a touch injector, a
   crash tracer that works without core dumps, and a file-open tracer.
 

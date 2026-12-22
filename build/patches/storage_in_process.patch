@@ -1,0 +1,15 @@
+diff --git a/content/shell/browser/shell_content_browser_client.cc b/content/shell/browser/shell_content_browser_client.cc
+index 9949145..7dfa40d 100644
+--- a/content/shell/browser/shell_content_browser_client.cc
++++ b/content/shell/browser/shell_content_browser_client.cc
+@@ -725,7 +725,9 @@ base::DictValue ShellContentBrowserClient::GetNetLogConstants() {
+ 
+ base::FilePath
+ ShellContentBrowserClient::GetSandboxedStorageServiceDataDirectory() {
+-  return browser_context()->GetPath();
++  // An empty path runs the storage service in the browser process, as on
++  // Android. The e-reader build has no sandbox that a process would add.
++  return base::FilePath();
+ }
+ 
+ base::FilePath ShellContentBrowserClient::GetFirstPartySetsDirectory() {

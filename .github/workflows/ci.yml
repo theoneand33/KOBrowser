@@ -72,6 +72,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Test the launcher and reader offline
         run: bun test package/tests build/kindle-shell/tests
+      - name: Check that the benchmarks run
+        run: bun bench/native.ts
       - name: Install LuaJIT
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends luajit
       - name: Shell scripts

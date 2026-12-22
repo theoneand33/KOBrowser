@@ -139,7 +139,8 @@ body { font: 18px sans-serif; margin: 0; padding: 4px 16px 32px; color: #000; ba
 h1 { font-size: 26px; margin: 14px 0 10px; }
 h2 { font-size: 20px; margin: 26px 0 6px; }
 a { color: #000; }
-ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid #000; }
+ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid #000; content-visibility: auto; }
+ul + ul { border-top: 0; }
 li { display: flex; align-items: center; border-bottom: 1px solid #000; }
 li a.go { flex: 1; min-width: 0; display: block; padding: 12px 0; text-decoration: none; }
 .t { display: block; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -174,6 +175,15 @@ std::string EntryRow(const KindleBrowserData::Entry& e,
   return "<li><a class=\"go\" href=\"" + url + "\"><span class=\"t\">" +
          (e.title.empty() ? url : Esc(e.title)) + "</span><span class=\"u\">" +
          url + "</span></a>" + extra + "</li>\n";
+}
+
+// A list is laid out only when it comes near the screen (content-visibility),
+// so split long ones. 67 px is the height of a row at the normal text size.
+constexpr int kRowsPerList = 20;
+
+std::string List(const std::string& rows, int count) {
+  return "<ul style=\"contain-intrinsic-height: auto " +
+         base::NumberToString(count * 67) + "px\">\n" + rows + "</ul>\n";
 }
 
 std::string DayLabel(const base::Time& t) {
@@ -525,13 +535,17 @@ std::string KindleBrowserData::PageData::Html() const {
              "button and choose <b>Bookmark this page</b>.</p>";
         break;
       }
-      h += "<ul>\n";
-      for (size_t i = entries.size(); i-- > 0;) {
-        h += EntryRow(entries[i], "<a class=\"x\" href=\"bookmarks.html?del=" +
-                                         base::NumberToString(i) +
-                                         "\">Remove</a>");
+      for (size_t i = entries.size(); i > 0;) {
+        std::string rows;
+        int count = 0;
+        for (; i > 0 && count < kRowsPerList; ++count) {
+          --i;
+          rows += EntryRow(entries[i],
+                           "<a class=\"x\" href=\"bookmarks.html?del=" +
+                               base::NumberToString(i) + "\">Remove</a>");
+        }
+        h += List(rows, count);
       }
-      h += "</ul>\n";
       break;
 
     case Page::kHistory: {
@@ -540,23 +554,29 @@ std::string KindleBrowserData::PageData::Html() const {
         break;
       }
       h += "<a class=\"btn\" href=\"history.html?clear=1\">Clear history</a>\n";
-      std::string day;
+      std::string day, rows;
+      int count = 0;
       for (size_t i = entries.size(); i-- > 0;) {
         const base::Time t =
             base::Time::FromSecondsSinceUnixEpoch(entries[i].time);
         const std::string label = DayLabel(t);
+        if (count == kRowsPerList || (count > 0 && label != day)) {
+          h += List(rows, count);
+          rows.clear();
+          count = 0;
+        }
         if (label != day) {
-          h += (day.empty() ? "" : "</ul>\n") +
-               ("<div class=\"day\">" + label + "</div>\n<ul>\n");
+          h += "<div class=\"day\">" + label + "</div>\n";
           day = label;
         }
         base::Time::Exploded e;
         t.LocalExplode(&e);
-        h += EntryRow(entries[i],
-                      base::StringPrintf("<span class=\"when\">%02d:%02d</span>",
-                                         e.hour, e.minute));
+        rows += EntryRow(entries[i],
+                         base::StringPrintf("<span class=\"when\">%02d:%02d</span>",
+                                            e.hour, e.minute));
+        ++count;
       }
-      h += "</ul>\n";
+      h += List(rows, count);
       break;
     }
 

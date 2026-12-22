@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <atomic>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -87,13 +88,18 @@ class Framebuffer {
     uint8_t* base = mem_ + var_.yoffset * fix_.line_length +
                     var_.xoffset * bpp / 8;
     gfx::Rect changed;
+    // The keyboard paints on the UI thread. |shadow_| must not end up with
+    // one writer's pixels and the screen with the other's.
+    base::AutoLock lock(blit_lock_);
     for (int y = rect.y(); y < rect.bottom(); ++y) {
       const uint8_t* s =
           static_cast<const uint8_t*>(src.addr(rect.x(), y));
       uint8_t* d =
           base + (y + dy) * fix_.line_length + (rect.x() + dx) * bpp / 8;
       if (bpp == 8) {
-        const GraySpan span = UpdateGrayRow(s, d, rect.width(), bgra);
+        const GraySpan span = UpdateGrayRow(
+            s, &shadow_[(y + dy) * size().width() + on_screen.x()], d,
+            rect.width(), bgra);
         if (span.right > span.left) {
           changed.Union(gfx::Rect(on_screen.x() + span.left, y + dy,
                                   span.right - span.left, 1));
@@ -177,6 +183,12 @@ class Framebuffer {
       return;
     }
     mem_ = static_cast<uint8_t*>(mem);
+    if (var_.bits_per_pixel == 8) {
+      shadow_.resize(var_.xres * var_.yres);
+      for (uint32_t y = 0; y < var_.yres; ++y) {
+        memcpy(&shadow_[y * var_.xres], GrayRow(y), var_.xres);
+      }
+    }
     if (const char* cmd = getenv("FBDEV_REFRESH")) {
       refresh_cmd_ = base::SplitString(cmd, " ", base::TRIM_WHITESPACE,
                                        base::SPLIT_WANT_NONEMPTY);
@@ -211,6 +223,26 @@ class Framebuffer {
     gfx::Rect rect;
     RefreshMode mode;
   };
+
+  uint8_t* GrayRow(int y) {
+    return mem_ + (var_.yoffset + y) * fix_.line_length + var_.xoffset;
+  }
+
+  // Blit() only compares with |shadow_|, so it can't notice another process
+  // drawing on the screen (a system dialog, say). Look for that when idle,
+  // because reading the framebuffer is slow. Returns the repaired area.
+  gfx::Rect RestoreScreen() {
+    gfx::Rect repaired;
+    const int width = size().width();
+    for (int y = 0; !shadow_.empty() && y < size().height(); ++y) {
+      base::AutoLock lock(blit_lock_);  // Per row: never hold up a frame.
+      if (memcmp(GrayRow(y), &shadow_[y * width], width) != 0) {
+        memcpy(GrayRow(y), &shadow_[y * width], width);
+        repaired.Union(gfx::Rect(0, y, width, 1));
+      }
+    }
+    return repaired;
+  }
 
   // Choose at submission, so an old loading or scrolling frame never
   // leaves a separate update queued after the interaction has ended.
@@ -289,6 +321,7 @@ class Framebuffer {
         return;  // A new burst is queued and will restart the timer.
       }
     }
+    settle_rect_.Union(RestoreScreen());
     UpdatePanel(settle_rect_, RefreshMode::kFull);
     settle_rect_ = gfx::Rect();
   }
@@ -310,6 +343,10 @@ class Framebuffer {
   uint8_t* mem_ = nullptr;
   fb_var_screeninfo var_{};
   fb_fix_screeninfo fix_{};
+  base::Lock blit_lock_;
+  // What this process drew on an 8-bit screen, in cached memory. Guarded by
+  // |blit_lock_|.
+  std::vector<uint8_t> shadow_;
   std::vector<std::string> refresh_cmd_;
   int (*eink_refresh_)(int top, int left, int width, int height,
                        int mode) = nullptr;

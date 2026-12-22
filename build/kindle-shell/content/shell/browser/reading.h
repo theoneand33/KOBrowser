@@ -20,12 +20,32 @@ inline constexpr char16_t kReader[] = uR"JS(
                   document.querySelector('main, [role=main]') || document.body;
   if (!article) return;
   const text = article.innerText.trim();
+  // Chromium lays out one block at a time, so a long article in a single
+  // block takes seconds to open. Split it at line ends into blocks of a few
+  // screens and let the ones out of view wait. The height guess only affects
+  // the scroll bar: a block is measured before it comes into view.
+  const fill = (parent, text) => {
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length;) {
+      let part = '', rows = 0;
+      do {
+        part += lines[i];
+        rows += 1 + lines[i].length / 50;
+        if (++i < lines.length) part += '\n';
+      } while (i < lines.length && part.length < 4000);
+      const block = document.createElement('div');
+      block.style.cssText = 'content-visibility:auto;contain-intrinsic-height:auto ' +
+          Math.round(rows * 31) + 'px';
+      block.textContent = part;
+      parent.append(block);
+    }
+  };
   if (separate) {
     // Keep data URLs below Chromium's 2 MiB limit after base64 encoding.
     // Fall back to the overlay for long articles rather than truncate them.
     if (text && text.length <= 450000) {
       const body = document.createElement('div');
-      body.textContent = text;
+      fill(body, text);
       const html = '<!doctype html><meta charset=utf-8>' +
           '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">' +
           '<title>Text view</title><style>body{margin:1em;font:20px/1.55 serif;' +
@@ -39,7 +59,7 @@ inline constexpr char16_t kReader[] = uR"JS(
       'max-width:none;max-height:none;width:100%;height:100%;padding:1em;' +
       'background:white;color:black;border:0;font:20px/1.55 serif;' +
       'white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto';
-  reader.textContent = text || 'No article text found. Tap Reader mode again to return.';
+  fill(reader, text || 'No article text found. Tap Reader mode again to return.');
   document.body.append(reader);
   reader.showModal();
   reader.addEventListener('close', () => reader.remove(), {once:true});

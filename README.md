@@ -119,7 +119,7 @@ build/
   args.gn             GN build arguments
   ozone-fbdev/        the framebuffer platform (ui/ozone/platform/fbdev) + its patches
   kindle-shell/       the e-reader toolbar, menu, bookmarks/history/settings (content_shell)
-  patches/            PartitionAlloc fix for kernels without madvise()
+  patches/            small Chromium patches: memory, speed, kernels without madvise()
   eink/               libeink: FBInk as a small dlopen()-able library
   package_bundle.sh   collects the binary and every library it needs
 package/
@@ -127,6 +127,7 @@ package/
   kobrowser/run.sh     the launcher on the device (system UI handover, flags)
   koreader/           KOReader plugin
   kindle/, kobo/      Kindle shortcut + KUAL extension, NickelMenu entry
+bench/                speed and memory benchmarks, run without a device
 tools/                on-device debugging helpers (tap injector, crash tracer, ...)
 ```
 

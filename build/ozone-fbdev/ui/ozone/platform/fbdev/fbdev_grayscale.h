@@ -41,25 +41,29 @@ inline void ConvertToGray(const uint8_t* src,
   }
 }
 
-// Compare in small blocks to bound scratch space and avoid a second screen
-// buffer. Return a half-open changed span, or an empty span for identical gray.
+// Returns a half-open changed span, or an empty span for identical gray.
 struct GraySpan {
   int left;
   int right;
 };
 
-inline GraySpan UpdateGrayRow(const uint8_t* src, uint8_t* dst, int width,
-                              bool bgra) {
+// Compare in small blocks to bound the scratch space and the refreshed area.
+// |shadow| is a copy of this screen row in ordinary memory. Drivers map the
+// framebuffer uncached (pgprot_writecombine in mxc_epdc_fb): writes to it are
+// buffered, but every read waits for the bus.
+inline GraySpan UpdateGrayRow(const uint8_t* src, uint8_t* shadow,
+                              uint8_t* screen, int width, bool bgra) {
   constexpr int block = 64;
   uint8_t gray[block];
   GraySpan changed{0, 0};
   for (int x = 0; x < width; x += block) {
     const int count = width - x < block ? width - x : block;
     ConvertToGray(src + x * 4, gray, count, bgra);
-    if (memcmp(gray, dst + x, count) == 0) {
+    if (memcmp(gray, shadow + x, count) == 0) {
       continue;
     }
-    memcpy(dst + x, gray, count);
+    memcpy(shadow + x, gray, count);
+    memcpy(screen + x, gray, count);
     if (!changed.right) {
       changed.left = x;
     }

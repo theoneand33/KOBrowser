@@ -33,8 +33,11 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
   panel's format (8-bit gray on both tested devices, 16 and 32 bpp are also
   handled). On ARM with NEON the grayscale conversion processes eight pixels
   at a time, with the same weights for the remaining pixels. The 8-bit path
-  compares blocks of up to 64 pixels with framebuffer memory. After the first
-  swap, only the bounds of changed blocks need a panel refresh.
+  compares blocks of up to 64 pixels with a copy of the screen in ordinary
+  memory and writes only the changed ones to the framebuffer, whose memory is
+  uncached and slow to read. After the first swap, only the bounds of changed
+  blocks need a panel refresh. When the screen settles, anything another
+  process drew over it is repaired from the copy.
 * **E-ink refresh** (same file). Copying pixels doesn't change an e-ink
   screen; the panel controller must be told to update a region, with a chosen
   waveform. That goes through `libeink`, a tiny library made from
@@ -89,7 +92,10 @@ from snapshots and only rewrites changed data files. It skips navigation
 if the user has already navigated away.
 
 Reader mode and page turns run in an isolated world. The reader copies plain
-text into a dialog and leaves the original document in place. Text view
+text into a dialog and leaves the original document in place. It splits the
+text into blocks of about 4,000 characters with `content-visibility: auto`, so
+only the blocks near the screen are laid out. The bookmarks and history pages
+do the same with lists of 20 entries. Text view
 instead navigates to a bounded data URL with escaped text and a restrictive
 content security policy. Back uses Chromium navigation history. The Kobo
 page keys (Linux 193/194, F23/F24) use the toolbar's page-turn handler.
@@ -118,6 +124,16 @@ Settings take effect as follows:
   hysteresis. Sampling runs off the UI thread at navigation, every two seconds
   during activity or pressure and every eight seconds while idle.
 
+* **Compositing**: `build/patches/software_compositor.patch` makes a full-page
+  redraw copy raster tiles instead of filtering them. Chromium's projection
+  arithmetic is off by a rounding error at some screen widths (1272 pixels,
+  the Paperwhite's, is one), and Skia's direct copy of part of a bitmap is an
+  opt-in, which the patch turns on for ARM. The launcher also makes tiles as
+  wide as the screen. See [`bench/`](../bench/README.md) for measurements.
+* **Storage service in the browser process**:
+  `build/patches/storage_in_process.patch`. Chromium gives it a process of its
+  own when there is a profile folder to confine it to, but the browser runs
+  without a sandbox and memory is short.
 * **PartitionAlloc without `madvise()`**: the Kobo Libra 2 kernel is built
   without it. Where `madvise` fails with `ENOSYS`, discarded memory is
   replaced with fresh anonymous pages instead, which has the same effect.

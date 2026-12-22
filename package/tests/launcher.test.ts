@@ -7,7 +7,8 @@ test("Kobo launcher selects cache, reuses fontconfig and opts into DevTools", as
   try {
     const launcher = await Bun.file(import.meta.dir + "/../kobrowser/run.sh").text();
     await Bun.write(dir + "/run.sh", launcher.replace("TMP=/tmp", "TMP=" + dir)
-      .replace("/proc/meminfo", dir + "/meminfo").replaceAll("/mnt/onboard", dir));
+      .replace("/proc/meminfo", dir + "/meminfo")
+      .replaceAll("/sys/class/graphics/fb0/virtual_size", dir + "/virtual_size").replaceAll("/mnt/onboard", dir));
     utimesSync(dir + "/run.sh", 1, 1);
     const stub = async (name: string, body: string) => {
       const file = dir + "/" + name;
@@ -27,7 +28,10 @@ test("Kobo launcher selects cache, reuses fontconfig and opts into DevTools", as
       expect(result.exitCode).toBe(0);
       return await Bun.file(dir + "/args").text();
     };
+    expect(await run("tmpfs", "0")).toContain("--default-tile-width=1264\n");
+    await Bun.write(dir + "/virtual_size", "1272,3392\n");
     const args = await run("tmpfs", "0");
+    expect(args).toContain("--default-tile-width=1272\n--default-tile-height=512\n");
     expect(args).toContain("--disk-cache-size=8388608");
     expect(args).toContain("--disable-features=BackForwardCache");
     expect(args).not.toContain("remote-debugging");

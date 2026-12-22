@@ -1,0 +1,35 @@
+diff --git a/components/viz/service/display/direct_renderer.cc b/components/viz/service/display/direct_renderer.cc
+index 524d48f..7a244b0 100644
+--- a/components/viz/service/display/direct_renderer.cc
++++ b/components/viz/service/display/direct_renderer.cc
+@@ -112,6 +112,12 @@ int DirectRenderer::GetCurrentAllocatedBuffers() const {
+ gfx::AxisTransform2d DirectRenderer::CalculateTargetToDeviceTransform(
+     const gfx::Rect& draw_rect,
+     const gfx::Size& viewport_size) {
++  // (2 / size) * (size / 2) rounds to just below 1 for some sizes, such as
++  // 1272. Skia then filters every tile instead of copying it.
++  if (draw_rect.size() == viewport_size) {
++    return gfx::AxisTransform2d(
++        1.f, gfx::Vector2dF(-draw_rect.x(), -draw_rect.y()));
++  }
+   gfx::AxisTransform2d target_to_device_transform =
+       gfx::OrthoProjectionTransform(draw_rect.x(), draw_rect.right(),
+                                     draw_rect.y(), draw_rect.bottom());
+diff --git a/skia/BUILD.gn b/skia/BUILD.gn
+index 7ccfea6..2795c44 100644
+--- a/skia/BUILD.gn
++++ b/skia/BUILD.gn
+@@ -209,7 +209,12 @@ config("skia_library_config") {
+   }
+ 
+   if (current_cpu == "arm") {
+-    defines += [ "SK_ARM_HAS_NEON" ]
++    # Copy raster tiles row by row although their source starts at a border
++    # texel. Skia otherwise shades each pixel.
++    defines += [
++      "SK_ARM_HAS_NEON",
++      "SK_DRAWBITMAPRECT_FAST_OFFSET",
++    ]
+   }
+ 
+   if (is_android) {
