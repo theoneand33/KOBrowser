@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.1.1] - 2026-12-23
+
+### Browser
+* Page up and down buttons on the toolbar; the Kobo page buttons do the same.
+* Reader mode: shows the article as plain text.
+* Lite Mode: local fonts, off-screen images load later, and requests to common
+  ad and tracking domains are blocked. On by default on low-memory devices.
+* JavaScript and images can be set per site.
+* One popup at a time; the covered page freezes until it closes.
+
+### E-ink
+* The waveform follows what the browser is doing: fast while scrolling, better
+  quality for reading.
+* Panel updates no longer hold up input, and only changed areas are refreshed.
+* Animations are suppressed.
+
+### Speed and memory
+* Faster page turns.
+* Low-memory profile, automatic on Kobos with up to 512 MiB of RAM. It adds
+  Text view, which lets the original page be released.
+* The browser frees caches when memory runs short, and warns when it is very
+  low.
+
+### Launching
+* An interrupted launch returns to the reader properly.
+
 ## [0.1.0] - 2026-12-01
 
 First release. Chromium 158.0.8127.88 for jailbroken Kindles and Kobos.
