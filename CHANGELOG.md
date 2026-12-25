@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-25
+
 ### Browser
 * Toolbar and menu buttons work when held for half a second or longer; such
   taps used to be ignored.
