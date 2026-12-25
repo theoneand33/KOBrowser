@@ -6,6 +6,7 @@
 #define UI_OZONE_PLATFORM_FBDEV_FBDEV_SURFACE_FACTORY_H_
 
 #include <memory>
+#include <optional>
 
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
@@ -38,6 +39,17 @@ class FbdevSurfaceFactory : public HeadlessSurfaceFactory {
 // Visible size of the framebuffer ($FBDEV_DEVICE, default /dev/fb0), or an
 // empty size if it can't be opened.
 gfx::Size GetFramebufferSize();
+
+// Maps raw touch coordinates to the screen: swap the axes, then mirror.
+struct TouchMapping {
+  bool swap_xy = false;
+  bool mirror_x = false;
+  bool mirror_y = false;
+};
+
+// The mapping for this device and the screen's rotation at startup, if
+// libeink.so knows it.
+std::optional<TouchMapping> GetTouchMapping();
 
 // Copies |src_rect| of |src| (32-bit Skia pixels) to the screen at |dst|.
 void FramebufferPaint(const SkPixmap& src,

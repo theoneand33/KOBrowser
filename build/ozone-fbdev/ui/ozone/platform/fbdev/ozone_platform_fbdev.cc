@@ -10,9 +10,10 @@
 // Environment:
 //   FBDEV_DEVICE          framebuffer device (default /dev/fb0)
 //   FBDEV_REFRESH         e-ink refresh command, region appended
-//   FBDEV_TOUCH_SWAP_XY   1: swap touch axes (before scaling)
-//   FBDEV_TOUCH_MIRROR_X  1: mirror touch x (after scaling)
-//   FBDEV_TOUCH_MIRROR_Y  1: mirror touch y (after scaling)
+//   FBDEV_TOUCH_SWAP_XY   1/0: swap touch axes (before scaling)
+//   FBDEV_TOUCH_MIRROR_X  1/0: mirror touch x (after scaling)
+//   FBDEV_TOUCH_MIRROR_Y  1/0: mirror touch y (after scaling)
+//                         (unset: GetTouchMapping())
 
 #include "ui/ozone/platform/fbdev/ozone_platform_fbdev.h"
 
@@ -77,9 +78,9 @@ namespace ui {
 
 namespace {
 
-bool EnvFlag(const char* name) {
+bool EnvFlag(const char* name, bool unset = false) {
   const char* v = getenv(name);
-  return v && strcmp(v, "0") != 0 && *v;
+  return v ? strcmp(v, "0") != 0 && *v : unset;
 }
 
 // No visible cursor; only tracks where a mouse (if any) points.
@@ -129,18 +130,14 @@ gfx::PointF MapTouch(const Event& event, gfx::PointF p) {
   }
   float x = p.x(), y = p.y();
   const gfx::Size screen = GetFramebufferSize();
-  // FBDEV_TOUCH_SWAP_XY=1/0 decides; unset: swap when the touch panel's
-  // orientation (raw range) differs from the screen's, e.g. a landscape
-  // panel under a portrait framebuffer (Kobo).
-  bool swap;
-  if (getenv("FBDEV_TOUCH_SWAP_XY")) {
-    swap = EnvFlag("FBDEV_TOUCH_SWAP_XY");
-  } else {
-    swap = !range.IsEmpty() && !screen.IsEmpty() &&
-           (range.width() > range.height()) !=
-               (screen.width() > screen.height());
-  }
-  if (swap) {
+  // On an unknown device, swap when the touch panel's orientation (raw range)
+  // differs from the screen's, e.g. a landscape panel under a portrait
+  // framebuffer.
+  const TouchMapping mapping = GetTouchMapping().value_or(TouchMapping{
+      .swap_xy = !range.IsEmpty() && !screen.IsEmpty() &&
+                 (range.width() > range.height()) !=
+                     (screen.width() > screen.height())});
+  if (EnvFlag("FBDEV_TOUCH_SWAP_XY", mapping.swap_xy)) {
     std::swap(x, y);
     range = gfx::Size(range.height(), range.width());
   }
@@ -148,10 +145,10 @@ gfx::PointF MapTouch(const Event& event, gfx::PointF p) {
     x = x * screen.width() / range.width();
     y = y * screen.height() / range.height();
   }
-  if (EnvFlag("FBDEV_TOUCH_MIRROR_X")) {
+  if (EnvFlag("FBDEV_TOUCH_MIRROR_X", mapping.mirror_x)) {
     x = screen.width() - 1 - x;
   }
-  if (EnvFlag("FBDEV_TOUCH_MIRROR_Y")) {
+  if (EnvFlag("FBDEV_TOUCH_MIRROR_Y", mapping.mirror_y)) {
     y = screen.height() - 1 - y;
   }
   return gfx::PointF(x, y);

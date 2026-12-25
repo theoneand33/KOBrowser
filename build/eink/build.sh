@@ -36,7 +36,7 @@ for T in KOBO KINDLE; do
      make staticlib MINIMAL=1 $T=1 CC="$CC" AR="$AR" RANLIB="$RANLIB" \
           CFLAGS="-O2 -fPIC" >/dev/null)
     # shellcheck disable=SC2086  # CC and LDFLAGS hold several words
-    $CC -O2 -shared -fvisibility=hidden $LDFLAGS -Wl,--exclude-libs,ALL \
+    $CC -O2 -shared -DFBINK_FOR_$T -fvisibility=hidden $LDFLAGS -Wl,--exclude-libs,ALL \
         -I"$FBINK" -o "$OUT/libeink-$t.so" "$HERE/einkshim.c" "$FBINK/Release/libfbink.a" -lm
     "$STRIP" "$OUT/libeink-$t.so"
     echo "built $OUT/libeink-$t.so ($(wc -c < "$OUT/libeink-$t.so") bytes)"

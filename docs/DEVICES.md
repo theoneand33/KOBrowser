@@ -55,8 +55,8 @@ from KOReader's own device database.
 
 | Variable | Default | |
 | --- | --- | --- |
-| `FBDEV_TOUCH_SWAP_XY` | auto | `1`/`0`: swap the touch axes. Auto: swap when the panel's orientation differs from the screen's. |
-| `FBDEV_TOUCH_MIRROR_X`, `FBDEV_TOUCH_MIRROR_Y` | `0` | `1`: mirror the touch axis |
+| `FBDEV_TOUCH_SWAP_XY` | auto | `1`/`0`: swap the touch axes. Auto: on Kobo, from FBInk's device data and the screen's rotation at startup; otherwise swap when the panel's orientation differs from the screen's. |
+| `FBDEV_TOUCH_MIRROR_X`, `FBDEV_TOUCH_MIRROR_Y` | auto | `1`/`0`: mirror the touch axis. Auto: on Kobo, as above; otherwise off. |
 | `FBDEV_WAVEFORM` | `adaptive` | DU while scrolling, GL16 while loading, REAGL for reading. Override with `reagl`, `gl16`, `du` or `auto` (controller choice). |
 | `KOBROWSER_LOW_MEMORY` | auto | `1` enables the low-memory profile, `0` disables it. Automatic on Kobos reporting up to 512 MiB of RAM. |
 | `FBDEV_PAGE_KEYS` | `normal` on Kobo | `reverse` swaps the two portrait page buttons, `off` disables them. |

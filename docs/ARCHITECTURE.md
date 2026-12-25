@@ -59,7 +59,8 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
 * **Input** (`ozone_platform_fbdev.cc`). Chromium's own evdev code reads the
   touchscreen; the platform lists `/dev/input/event*` itself (Chromium's
   scanner relies on `fnmatch`, which the Kindle's locale breaks), maps touch
-  coordinates to the screen (axis swap and mirroring per device), and
+  coordinates to the screen (axis swap and mirroring per device and
+  screen rotation, which libeink gets from FBInk on Kobo), and
   delivers events to the topmost window, so menus and dropdowns get their
   taps. The touchscreen is grabbed exclusively (`EVIOCGRAB`), so the frozen
   system UI underneath doesn't react too.

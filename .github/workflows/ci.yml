@@ -48,6 +48,8 @@ jobs:
           /tmp/grayscale
           arm-linux-gnueabihf-g++ -O3 -mfpu=neon -static -I. tests/grayscale_test.cc -o /tmp/grayscale-arm
           qemu-arm /tmp/grayscale-arm
+      - name: Test touch mapping under screen rotation
+        run: gcc -Ibuild/eink build/eink/tests/touch_test.c -o /tmp/touch && /tmp/touch
       - name: Build libeink for Kobo and Kindle
         # A build check: release builds use Chromium's clang and sysroot
         # (build/build.sh package), so the library only needs the glibc
@@ -57,7 +59,7 @@ jobs:
         run: |
           for lib in eink-out/libeink-kobo.so eink-out/libeink-kindle.so; do
             syms=$(arm-linux-gnueabihf-nm -D --defined-only "$lib" | awk '{print $3}')
-            for f in eink_init eink_refresh eink_wait eink_device; do
+            for f in eink_init eink_refresh eink_wait eink_device eink_touch; do
               echo "$syms" | grep -qx "$f" || { echo "$lib: missing $f"; exit 1; }
             done
             echo "$lib: OK"

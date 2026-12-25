@@ -15,6 +15,9 @@
  *   int eink_wait(void)                      waits until the last refresh
  *                                            is on the panel
  *   const char* eink_device(void)            e.g. "Libra 2"
+ *   int eink_touch(void)                     touch mapping (touch.h) for the
+ *                                            rotation at eink_init(), or -1
+ *                                            if unknown (Kindle)
  *
  * mode: 0 auto (the controller picks), 1 fast black & white (DU),
  *       2 full quality (GC16), 3 full quality with a flash (clears ghosting),
@@ -25,6 +28,7 @@
 #include <string.h>
 
 #include "fbink.h"
+#include "touch.h"
 
 #define EINK_EXPORT __attribute__((visibility("default")))
 
@@ -68,6 +72,18 @@ EINK_EXPORT int eink_refresh(int top, int left, int width, int height, int mode)
 
 EINK_EXPORT int eink_wait(void) {
     return fd >= 0 ? fbink_wait_for_complete(fd, LAST_MARKER) : -1;
+}
+
+EINK_EXPORT int eink_touch(void) {
+#ifdef FBINK_FOR_KOBO
+    if (fd < 0) return -1;
+    const int upright = (state.touch_swap_axes ? TOUCH_SWAP_XY : 0) |
+                        (state.touch_mirror_x ? TOUCH_MIRROR_X : 0) |
+                        (state.touch_mirror_y ? TOUCH_MIRROR_Y : 0);
+    return touch_flags_rotated(upright, fbink_rota_native_to_canonical(state.current_rota));
+#else
+    return -1;  /* FBInk has no touch data for Kindles. */
+#endif
 }
 
 EINK_EXPORT const char* eink_device(void) {

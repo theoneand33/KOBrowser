@@ -14,7 +14,7 @@
 #
 # Touch quirks: FBDEV_TOUCH_SWAP_XY / FBDEV_TOUCH_MIRROR_X / FBDEV_TOUCH_MIRROR_Y
 # (1 or 0; the KOReader plugin passes KOReader's own per-model values).
-# Unset swap: auto (landscape touch panel under a portrait screen).
+# Unset: auto (docs/DEVICES.md).
 # Log: $TMP/kobrowser.log
 set -u
 DIR=$(cd "$(dirname "$0")" && pwd)

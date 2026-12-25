@@ -5,6 +5,8 @@
 ### Browser
 * Toolbar and menu buttons work when held for half a second or longer; such
   taps used to be ignored.
+* Taps no longer land at the opposite end of the screen on Kobos started from
+  NickelMenu (Elipsa 2E, Libra Colour, or any model held upside down).
 
 ### E-ink
 * Toolbar buttons and the menu react faster: they use the fast waveform and go

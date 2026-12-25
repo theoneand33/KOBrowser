@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -68,6 +69,8 @@ class Framebuffer {
   gfx::Size size() const {
     return ok() ? gfx::Size(var_.xres, var_.yres) : gfx::Size();
   }
+
+  std::optional<TouchMapping> touch_mapping() const { return touch_mapping_; }
 
   // Copies |rect| of |src| (32-bit Skia pixels) to the screen with its
   // top-left corner at |dst|.
@@ -200,6 +203,13 @@ class Framebuffer {
         if (init && refresh && init() == 0) {
           eink_refresh_ = refresh;
           eink_wait_ = reinterpret_cast<int (*)()>(dlsym(h, "eink_wait"));
+          auto touch = reinterpret_cast<int (*)()>(dlsym(h, "eink_touch"));
+          // Bits: build/eink/touch.h.
+          if (const int flags = touch ? touch() : -1; flags >= 0) {
+            touch_mapping_ = TouchMapping{.swap_xy = (flags & 1) != 0,
+                                          .mirror_x = (flags & 2) != 0,
+                                          .mirror_y = (flags & 4) != 0};
+          }
           LOG(WARNING) << "fbdev: libeink " << lib << " on "
                        << (device ? device() : "?");
         } else {
@@ -340,6 +350,7 @@ class Framebuffer {
   int (*eink_refresh_)(int top, int left, int width, int height,
                        int mode) = nullptr;
   int (*eink_wait_)() = nullptr;
+  std::optional<TouchMapping> touch_mapping_;
   base::Lock lock_;
   scoped_refptr<base::SequencedTaskRunner> refresh_runner_;  // Guarded by |lock_|.
   RefreshQueue<gfx::Rect> pending_;  // Guarded by |lock_|.
@@ -471,6 +482,10 @@ std::unique_ptr<SurfaceOzoneCanvas> FbdevSurfaceFactory::CreateCanvasForWidget(
 
 gfx::Size GetFramebufferSize() {
   return Framebuffer::Get()->size();
+}
+
+std::optional<TouchMapping> GetTouchMapping() {
+  return Framebuffer::Get()->touch_mapping();
 }
 
 void FramebufferPaint(const SkPixmap& src,
