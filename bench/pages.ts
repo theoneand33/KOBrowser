@@ -162,6 +162,63 @@ function app() {
   </script>`);
 }
 
+// A single-page application: a large bundle whose modules mostly run once,
+// then a component tree that keeps updating. The first half shows what
+// compiling costs, the second what compiled code gains.
+function spa() {
+  // Module zero is the shared dependency of every model.
+  const modules = Array.from({ length: 1500 }, (_, i) => `(m, req) => {
+    const base = ${i ? "req(0)" : "{size: 1}"};
+    class Model${i} {
+      constructor(o) { this.id = o.id; this.kind = "k${i % 13}"; this.size = (base.size || 1) + ${i % 5}; }
+      describe(p) { return p ? this.kind + ":" + this.id + (p.suffix || "") : null; }
+      merge(o) { const r = {...this, ...o}; for (const k in r) if (r[k] === undefined) delete r[k]; return r; }
+    }
+    const parse = (t, sep = "${i % 2 ? "," : ";"}") => t.split(sep).map(p => p.trim()).filter(Boolean)
+      .reduce((a, p) => { const [k, v] = p.split("="); a[k] = v === undefined ? true : v; return a; }, {});
+    function unused(a, b) { switch (a) { case ${i}: return b + 1; case "x": return [a, b]; default: return {a, b}; } }
+    const one = new Model${i}({id: ${i}});
+    m.exports = {Model: Model${i}, parse, unused, size: one.size % 9, text: one.describe(parse("suffix=a, on"))};
+  }`).join(",\n");
+  return page("SPA", `body{font:15px sans-serif;margin:8px}.row{display:flex;padding:4px}.row b{flex:1}.on{background:#eee}`,
+    `<div id=root></div><script>
+  const modules = [${modules}], loaded = [];
+  const req = i => { if (!loaded[i]) { loaded[i] = {exports:{}}; modules[i](loaded[i], req); } return loaded[i].exports; };
+  for (let i = 0; i < modules.length; i++) req(i);
+  const h = (type, props, ...kids) => ({type, props:props || {}, kids:kids.flat(), node:null, out:null});
+  const same = (a, b) => { for (const k in b) if (a[k] !== b[k]) return false; return true; };
+  const update = (parent, old, next) => {
+    if (typeof next !== "object") {
+      if (typeof old !== "object") { if (old !== next) parent.textContent = next; }
+      else parent.textContent = next;
+      return next;
+    }
+    if (typeof next.type === "function") {
+      if (old && old.type === next.type && same(old.props, next.props)) return old;
+      next.out = update(parent, old && old.type === next.type ? old.out : null, next.type(next.props));
+      return next;
+    }
+    next.node = old ? old.node : parent.appendChild(document.createElement(next.type));
+    for (const k in next.props) if (!old || old.props[k] !== next.props[k]) next.node.setAttribute(k, next.props[k]);
+    for (let i = 0; i < next.kids.length; i++) next.kids[i] = update(next.node, old ? old.kids[i] : null, next.kids[i]);
+    return next;
+  };
+  const reduce = (state, action) => action.type === "vote"
+    ? {...state, items:state.items.map(i => i.id === action.id ? {...i, score:i.score + 1} : i)}
+    : {...state, active:action.id};
+  const Row = p => h("div", {class:"row" + (p.on ? " on" : "")}, h("b", null, p.name), h("i", null, "" + p.score));
+  const App = s => h("div", null, s.items.map(i => h(Row, {name:i.name, score:i.score, on:i.id === s.active})));
+  let state = {active:0, items:Array.from({length:300}, (_, id) => ({id, name:"item " + id, score:id * 31 % 97}))};
+  let tree = null;
+  const root = document.getElementById("root");
+  for (let step = 0; step < 400; step++) {
+    state = reduce(state, {type:step % 3 ? "vote" : "select", id:step * 7 % 300});
+    tree = update(root, tree, App(state));
+    if (step % 20 === 0) root.offsetHeight;
+  }
+  </script>`);
+}
+
 const row = (i: number) => {
   const next = random(i + 9);
   const url = `https://example.org/wiki/${prose(next, 6).replaceAll(" ", "_")}?id=${i}`;
@@ -186,12 +243,12 @@ async function history(project: string) {
   return style + body;
 }
 
-export const names = ["article", "news", "forum", "app", "history"] as const;
+export const names = ["article", "news", "forum", "app", "spa", "history"] as const;
 export type PageName = typeof names[number];
 
 export async function servePages() {
   const html: Record<string, string> = {
-    article: article(), news: news(), forum: forum(), app: app(),
+    article: article(), news: news(), forum: forum(), app: app(), spa: spa(),
   };
   const images = new Map<string, Buffer>();
   for (let i = 0; i < 60; i++) images.set(`/img/${i}.png`, png(600, 400, i + 1));

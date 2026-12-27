@@ -2,7 +2,7 @@
 
 ```
  ┌──────────────── content_shell (Chromium 158, armhf) ────────────────┐
- │  Blink + V8 (--jitless)        Views window: e-reader toolbar,      │
+ │  Blink + V8 (no TurboFan)      Views window: e-reader toolbar,      │
  │  one renderer process          menu, bookmarks/history/settings     │
  │            │                                │                       │
  │            └─────── software compositing ───┘                       │
@@ -139,6 +139,9 @@ Settings take effect as follows:
 * **PartitionAlloc without `madvise()`**: the Kobo Libra 2 kernel is built
   without it. Where `madvise` fails with `ENOSYS`, discarded memory is
   replaced with fresh anonymous pages instead, which has the same effect.
+  Fresh pages aren't executable, so on such kernels V8 doesn't discard
+  memory at all (`build/patches/jit_without_madvise.patch`): it would crash
+  running compiled JavaScript or WebAssembly from them.
 * **Multitouch-only touchscreens**: Chromium only counted a device as a
   touchscreen if it reported single-touch axes; the Kindle Paperwhite's panel
   reports only multitouch ones.
@@ -151,7 +154,7 @@ own libraries are too old. `run.sh` starts the browser through that loader
 (`lib/ld-linux-armhf.so.3 --library-path lib bin/content_shell`) with flags
 tuned for these devices:
 * single process for networking and GPU, one renderer process;
-* `--jitless`;
+* V8 without TurboFan, its slowest compiler (`--no-turbofan`);
 * low-end device mode;
 * no smooth scrolling;
 * device scale factor 2.

@@ -7,7 +7,6 @@
 #   slower layout and JavaScript on these CPUs.
 # * V8 lite mode is not usable: Blink needs WebAssembly, and lite mode +
 #   Wasm needs the DrumBrake interpreter, which V8 supports only on 64-bit.
-#   The browser runs with --jitless instead (no JIT code at runtime).
 # * use_v8_context_snapshot is off: generating v8_context_snapshot.bin builds
 #   all of Blink a second time for the x86 host, about 36% of the build
 #   steps. Without it each page and iframe sets up its JavaScript bindings

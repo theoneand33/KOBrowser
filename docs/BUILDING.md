@@ -83,6 +83,7 @@ All changes are applied by scripts that are safe to run again:
 | `components/viz/service/display/direct_renderer.cc`, `skia/BUILD.gn` | raster tiles are copied to the screen, not filtered | `build/patches/software_compositor.patch` |
 | `content/shell/browser/shell_content_browser_client.cc` | the storage service runs in the browser process | `build/patches/storage_in_process.patch` |
 | `base/allocator/partition_allocator/.../page_allocator_internals_posix.h` | works on kernels built without `madvise()` (Kobo Libra 2) | `build/patches/apply_pa_no_madvise.py` |
+| `gin/v8_platform_page_allocator.cc` | V8 keeps its code pages intact on kernels without `madvise()` | `build/patches/jit_without_madvise.patch` |
 | `.gn`, `kindle_root/BUILD.gn` (new) | a build graph rooted at `content_shell` only (avoids `//chrome`) | `build/build.sh gen` |
 
 To undo everything: `git -C src checkout . && git -C src clean -fd ui/ozone/platform/fbdev kindle_root content/shell/browser/kindle_browser_data.* content/shell/browser/reading.h content/shell/browser/memory_budget.h`.
@@ -111,7 +112,8 @@ scp /tmp/content_shell root@<kindle>:/mnt/us/kobrowser/bin/content_shell        
 ```
 
 `package/kobrowser/run.sh` and the KOReader plugin can be copied the same way;
-they are used as they are.
+use the matching browser build. On a Libra 2, the new launcher can crash
+with the 0.1.3 binary because it lacks the V8 patch.
 
 Useful while developing:
 

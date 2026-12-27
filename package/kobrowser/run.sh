@@ -188,6 +188,7 @@ run_browser() {
         IFS=, read -r W _ < /sys/class/graphics/fb0/virtual_size
     fi
     SCALE=${KOBROWSER_SCALE:-2}
+    # TurboFan added work on our script-heavy benchmarks (bench/README.md).
 
     [ "$interrupted" = 0 ] || exit 143
     log "starting on $DEVICE: $url"
@@ -198,7 +199,7 @@ run_browser() {
         --user-data-dir="$PROFILE" --disk-cache-dir="$TMP/kobrowser-cache" --disk-cache-size="$cache_bytes" \
         --disable-dev-shm-usage \
         $debug_flags \
-        --disable-blink-features=CaretBlinking --js-flags=--jitless \
+        --disable-blink-features=CaretBlinking --js-flags=--no-turbofan \
         --disable-gpu --in-process-gpu --disable-gpu-compositing --disable-software-rasterizer \
         --enable-low-end-device-mode --disable-site-isolation-trials --renderer-process-limit=1 \
         --force-device-scale-factor="$SCALE" \
