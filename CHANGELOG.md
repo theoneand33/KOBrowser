@@ -2,11 +2,15 @@
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-28
+
 ### Speed and memory
 * Script-heavy sites load faster: JavaScript is now compiled on the device
   instead of only interpreted.
 
 ### Browser
+* Fixed taps landing in the opposite corner on the Kobo Libra 2 when
+  launched from NickelMenu in landscape.
 * Enabled WebAssembly for sites that need it.
 
 ## [0.1.3] - 2026-12-25
