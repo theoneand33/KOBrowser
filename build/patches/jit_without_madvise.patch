@@ -1,0 +1,30 @@
+diff --git a/gin/v8_platform_page_allocator.cc b/gin/v8_platform_page_allocator.cc
+index 46a517b..4252a4c 100644
+--- a/gin/v8_platform_page_allocator.cc
++++ b/gin/v8_platform_page_allocator.cc
+@@ -4,6 +4,9 @@
+
+ #include "v8_platform_page_allocator.h"
+
++#include <errno.h>
++#include <sys/mman.h>
++
+ #include "base/check_op.h"
+ #include "base/compiler_specific.h"
+ #include "base/cpu.h"
+@@ -149,6 +152,15 @@ bool PageAllocator::RecommitPages(void* address,
+ }
+
+ bool PageAllocator::DiscardSystemPages(void* address, size_t size) {
++  // Without madvise(), PartitionAlloc discards pages by mapping fresh ones,
++  // which are not executable. V8 also discards parts of its code pages and
++  // would crash running code placed there later. Discarding is only a hint, so
++  // V8 keeps its pages on such kernels.
++  static const bool has_madvise =
++      madvise(nullptr, 0, MADV_DONTNEED) == 0 || errno != ENOSYS;
++  if (!has_madvise) {
++    return true;
++  }
+   partition_alloc::DiscardSystemPages(address, size);
+   return true;
+ }

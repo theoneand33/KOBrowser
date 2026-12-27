@@ -53,14 +53,14 @@ test("turn pages in the document and reader, then restore the document", async (
           [original > 0, article, down > 0, up === 0, restored, atTop, safe, fallback]);
       </script>`);
     const result = Bun.spawnSync([chrome, "--headless", "--no-sandbox",
-      "--disable-gpu", "--js-flags=--jitless", "--user-data-dir=" + dir + "/profile",
+      "--disable-gpu", "--js-flags=--no-turbofan", "--user-data-dir=" + dir + "/profile",
       "--window-size=632,795", "--dump-dom", pathToFileURL(path).href]);
     expect(result.exitCode).toBe(0);
     expect(result.stdout.toString()).toContain("[true,true,true,true,true,true,true,true]");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-// Headless Chromium runs jitless and lays out a 450 kB overflow article;
+// Headless Chromium lays out a 450 kB overflow article;
 // on CI runners that takes several seconds, past bun's 5 s default.
 }, 30_000);
 
@@ -106,7 +106,7 @@ test("paging through a long article in the reader shows every line", async () =>
       </script>`);
     // --dump-dom draws no frames, and blocks are laid out as they are drawn.
     const browser = Bun.spawn([chrome, "--headless", "--no-sandbox", "--disable-gpu",
-      "--js-flags=--jitless", "--user-data-dir=" + dir + "/profile", "--window-size=632,795",
+      "--js-flags=--no-turbofan", "--user-data-dir=" + dir + "/profile", "--window-size=632,795",
       "--remote-debugging-port=0", pathToFileURL(dir + "/long.html").href], { stderr: "ignore" });
     try {
       let port = "";

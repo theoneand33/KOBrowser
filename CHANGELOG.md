@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Speed and memory
+* Script-heavy sites load faster: JavaScript is now compiled on the device
+  instead of only interpreted.
+
+### Browser
+* Enabled WebAssembly for sites that need it.
+
 ## [0.1.3] - 2026-12-25
 
 ### Browser

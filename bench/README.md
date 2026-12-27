@@ -16,8 +16,9 @@ CONTENT_SHELL=/path/to/content_shell bun bench/browser.ts
 `browser.ts` runs a desktop `content_shell` of about the same Chromium
 version with the flags `run.sh` really passes, on one core and with 512 MiB of
 visible memory. It draws a surface of exactly the device's size. For each of
-five generated pages (a long article, a news page with images, a forum
-thread, a script-heavy app and the browser's own history page) it reports:
+six generated pages (a long article, a news page with images, a forum
+thread, a script-heavy app, a single-page app with a large bundle and the
+browser's own history page) it reports:
 
 * instructions to start, load the page, turn a page and open reader mode;
 * `memory MiB`: dirty memory of all processes, which the kernel can't drop;
@@ -104,6 +105,18 @@ measured at 1274, which doesn't have the error:
 | Page turn | 77 → 26 | 172 → 115 | 76 → 23 | 29 → 5 | 77 → 24 |
 | Page load | 965 → 802 | 1081 → 1027 | 898 → 772 | 1890 → 1824 | 601 → 209 |
 | Open the reader | 496 → 194 | 60 → 51 | 667 → 181 | 75 → 61 | 326 → 79 |
+
+JavaScript compilers, Libra 2 screen, page load in millions of instructions,
+median of 3. These are desktop V8 tiers. The launcher switched from
+`--jitless` to `--no-turbofan`. Available tiers depend on the CPU.
+
+| | Interpreter only | + Sparkplug | + Maglev | + TurboFan |
+| --- | --- | --- | --- | --- |
+| App | 1839 | 1565 | 1428 | 1431 |
+| SPA | 2028 | 1727 | 1494 | 1512 |
+
+Page turns cost the same. With a tenth of a core and 300 MB, the app went from
+4569 to 3946 ms and the SPA from 6119 to 5629 ms, with less than 1 MiB difference in dirty memory.
 
 Tried without a gain worth having: V8's heap and garbage collector flags, one
 raster thread, grayscale text antialiasing, no spare renderer, smaller tile

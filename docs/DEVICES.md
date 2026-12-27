@@ -124,6 +124,10 @@ ghosting, `du`.
 (and on a Kobo started from NickelMenu, Nickel's 110 MB stay in use). The log
 ends with the reason.
 
+**Pages with scripts crash.** Start with `KOBROWSER_FLAGS=--js-flags=--jitless`,
+which turns off JavaScript compilation (and WebAssembly). If that helps, open an
+issue with the log.
+
 **Kindle: database lock warnings in the log** (`leveldb ... LOCK`). Known,
 harmless for browsing; some site data may not persist between sessions.
 
@@ -135,7 +139,6 @@ harmless for browsing; some site data may not persist between sessions.
   runs.
 * The power button and sleep aren't handled: exit the browser before putting
   the device to sleep.
-* JavaScript runs without a JIT (`--jitless`) to save memory, so script-heavy
-  sites are slow.
+* Script-heavy sites are still slow on these CPUs.
 * One popup at a time. The covered page freezes until the popup closes.
   Further windows may be blocked or open in the current popup.
