@@ -46,7 +46,7 @@ NickelMenu.
 | Device | Status |
 | --- | --- |
 | Kobo Libra 2 | Tested |
-| Kindle Paperwhite (2024, "PaperWhite 6"), firmware 5.20 | Tested |
+| Kindle Paperwhite (2024, "PaperWhite 6"), firmware 5.20 | Tested on original project |
 | Other 32-bit ARM Kindles and Kobos (i.MX, MediaTek, Allwinner) | Expected to work, untested |
 
 Requirements:
