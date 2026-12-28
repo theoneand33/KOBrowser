@@ -205,7 +205,10 @@ class Framebuffer {
           eink_wait_ = reinterpret_cast<int (*)()>(dlsym(h, "eink_wait"));
           auto touch = reinterpret_cast<int (*)()>(dlsym(h, "eink_touch"));
           // Bits: build/eink/touch.h.
-          if (const int flags = touch ? touch() : -1; flags >= 0) {
+          const int flags = touch ? touch() : -1;
+          LOG(WARNING) << "fbdev: rotation " << var_.rotate << ", touch flags "
+                       << flags;
+          if (flags >= 0) {
             touch_mapping_ = TouchMapping{.swap_xy = (flags & 1) != 0,
                                           .mirror_x = (flags & 2) != 0,
                                           .mirror_y = (flags & 4) != 0};

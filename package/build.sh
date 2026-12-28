@@ -26,6 +26,12 @@ bash "$REPO/build/package_bundle.sh" "$OUT"
 # 2. FBInk as a library, per platform.
 sh "$REPO/build/eink/build.sh" "$FBINK_DIR" "$SRC" "$REPO/build/eink/out"
 
+# The browser looks libeink's functions up by name and does without the ones it
+# doesn't find, so a stale content_shell would ship silently.
+for f in $(sed -nE 's/^EINK_EXPORT .*(eink_[a-z]+)\(.*/\1/p' "$REPO/build/eink/einkshim.c"); do
+    grep -aqF "$f" "$OUT/content_shell" || { echo "$OUT/content_shell doesn't use $f: stale build?" >&2; exit 1; }
+done
+
 # 3. Zips (symlinks stored as copies: both devices' USB storage is FAT).
 python3 - "$REPO" "$STAGE" "$DIST" "$VERSION" "$SRC" "$FBINK_DIR" "$RUNTIME_ROOT" <<'EOF'
 import glob, hashlib, os, stat, sys, zipfile

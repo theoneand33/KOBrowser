@@ -6,9 +6,9 @@
 #      the one a finished build of the same Chromium release saved (artifact
 #      build-state-seed-<release>, kept 90 days), so a release that only
 #      changes this project's files rebuilds just those;
-#   3. runs gn gen, then gives the sources content-derived timestamps
-#      (build/stamp_sources.sh: siso only re-hashes files whose timestamp
-#      changed, which spares it hashing the whole fresh checkout);
+#   3. runs gn gen, then restores the sources' timestamps, with a new one for
+#      each project file that changed since the saved build
+#      (build/stamp_sources.sh: siso rebuilds what is older than its sources);
 #   4. compiles until the time budget runs out;
 #   5. if the build finished: packages the release zips (artifact
 #      kobrowser-dist), outputs done=true and, if time is left, saves the
@@ -111,9 +111,9 @@ jobs:
         run: build/build.sh gen
 
       - name: Stamp source timestamps
-        # The same timestamps in every part and every run of this release, so
-        # siso skips re-hashing unchanged sources and rebuilds changed patches.
-        run: build/stamp_sources.sh "$WORK_DIR/src"
+        # The same timestamps in every part and every run of this release,
+        # except for changed patches, which siso then rebuilds.
+        run: build/stamp_sources.sh "$WORK_DIR/src" "$WORK_DIR/src/out/$OUT_NAME"
 
       - name: Compile
         id: compile

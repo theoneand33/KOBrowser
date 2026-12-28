@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-29
+
+### Browser
+* Fixed upside-down taps on Kobos launched from NickelMenu. Versions 0.1.3 to
+  0.1.6 were packaged with an older browser binary, so the touch, blank-page
+  and JavaScript changes listed for them in the browser itself were missing.
+  They are included now.
+
 ## [0.1.6] - 2026-12-29
 
 ### Browser

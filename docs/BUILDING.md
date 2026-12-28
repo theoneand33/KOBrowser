@@ -167,9 +167,9 @@ Two GitHub Actions workflows live in `.github/workflows/`:
   takes 12-14 hours on a 4-core runner and a job may run 6, so it is a chain of
   up to six jobs (`build-part.yml`). Each fetches Chromium again (about 16
   minutes), restores the build directory the previous job saved as an
-  artifact, gives the sources fixed timestamps (`build/stamp_sources.sh`), and
-  compiles until its time is up. The job that finishes packages the zips; the
-  rest are skipped. It also saves its build directory as
+  artifact, restores the sources' timestamps, with new ones for changed project
+  files so they are rebuilt (`build/stamp_sources.sh`), and compiles until its
+  time is up. The job that finishes packages the zips; the rest are skipped. It also saves its build directory as
   `build-state-seed-<Chromium release>` (kept 90 days), and the first job of
   the next build of the same Chromium release starts from it, so a release
   that only changes this project's files is rebuilt in one job. The
