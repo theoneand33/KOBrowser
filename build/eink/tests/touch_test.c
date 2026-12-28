@@ -14,17 +14,32 @@ static void map(int flags, int rx, int ry, int w, int h, int* x, int* y) {
 }
 
 int main(void) {
+    const FBInkState libra = {.device_id = DEVICE_KOBO_LIBRA_2, .touch_swap_axes = true};
+    int x, y;
+    /* NickelMenu portrait, then portrait with the buttons on the other side. */
+    map(kobo_touch_flags(&libra, 0), 15, 1242, 1264, 1680, &x, &y);
+    assert(x == 21 && y == 1664);
+    map(kobo_touch_flags(&libra, 0), 1664, 21, 1264, 1680, &x, &y);
+    assert(x == 1242 && y == 15);
+    map(kobo_touch_flags(&libra, 2), 1664, 21, 1264, 1680, &x, &y);
+    assert(x == 21 && y == 1664);
+    map(kobo_touch_flags(&libra, 2), 15, 1242, 1264, 1680, &x, &y);
+    assert(x == 1242 && y == 15);
+
+    const FBInkState other = {.device_id = DEVICE_KOBO_CLARA_2E, .touch_swap_axes = true};
+    assert(kobo_touch_flags(&other, 0) == TOUCH_SWAP_XY);
+    assert(kobo_touch_flags(&other, 2) == (TOUCH_SWAP_XY | TOUCH_MIRROR_X | TOUCH_MIRROR_Y));
+
     /* Libra 2: the raw origin is at the bottom left with buttons on
      * top, and at the top right with buttons on the bottom. */
-    int x, y;
-    map(touch_flags_rotated(TOUCH_SWAP_XY, 1), 21, 1248, 1680, 1264, &x, &y);
+    map(kobo_touch_flags(&libra, 1), 21, 1248, 1680, 1264, &x, &y);
     assert(x == 21 && y == 15);
-    map(touch_flags_rotated(TOUCH_SWAP_XY, 3), 1658, 15, 1680, 1264, &x, &y);
+    map(kobo_touch_flags(&libra, 3), 1658, 15, 1680, 1264, &x, &y);
     assert(x == 21 && y == 15);
 
-    map(touch_flags_rotated(TOUCH_SWAP_XY, 1), 1658, 15, 1680, 1264, &x, &y);
+    map(kobo_touch_flags(&libra, 1), 1658, 15, 1680, 1264, &x, &y);
     assert(x == 1658 && y == 1248);
-    map(touch_flags_rotated(TOUCH_SWAP_XY, 3), 21, 1248, 1680, 1264, &x, &y);
+    map(kobo_touch_flags(&libra, 3), 21, 1248, 1680, 1264, &x, &y);
     assert(x == 1658 && y == 1248);
 
     enum { W = 30, H = 40 };

@@ -49,7 +49,7 @@ jobs:
           arm-linux-gnueabihf-g++ -O3 -mfpu=neon -static -I. tests/grayscale_test.cc -o /tmp/grayscale-arm
           qemu-arm /tmp/grayscale-arm
       - name: Test touch mapping under screen rotation
-        run: gcc -Ibuild/eink build/eink/tests/touch_test.c -o /tmp/touch && /tmp/touch
+        run: gcc -DFBINK_FOR_KOBO -IFBInk -Ibuild/eink build/eink/tests/touch_test.c -o /tmp/touch && /tmp/touch
       - name: Build libeink for Kobo and Kindle
         # A build check: release builds use Chromium's clang and sysroot
         # (build/build.sh package), so the library only needs the glibc

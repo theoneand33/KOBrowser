@@ -77,10 +77,7 @@ EINK_EXPORT int eink_wait(void) {
 EINK_EXPORT int eink_touch(void) {
 #ifdef FBINK_FOR_KOBO
     if (fd < 0) return -1;
-    const int upright = (state.touch_swap_axes ? TOUCH_SWAP_XY : 0) |
-                        (state.touch_mirror_x ? TOUCH_MIRROR_X : 0) |
-                        (state.touch_mirror_y ? TOUCH_MIRROR_Y : 0);
-    return touch_flags_rotated(upright, fbink_rota_native_to_canonical(state.current_rota));
+    return kobo_touch_flags(&state, fbink_rota_native_to_canonical(state.current_rota));
 #else
     return -1;  /* FBInk has no touch data for Kindles. */
 #endif

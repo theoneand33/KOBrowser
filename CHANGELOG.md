@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-29
+
+### Browser
+* Fixed taps landing in the opposite corner on the Kobo Libra 2 when
+  launched from NickelMenu in portrait. Landscape mapping is unchanged.
+
 ## [0.1.5] - 2026-12-28
 
 ### Browser
