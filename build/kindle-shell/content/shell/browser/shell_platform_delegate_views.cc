@@ -26,11 +26,13 @@
 #include "base/base64.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
+#include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/timer/timer.h"
 #include "base/values.h"
 #include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
@@ -38,6 +40,7 @@
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
+#include "content/public/browser/reload_type.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/weak_document_ptr.h"
@@ -136,8 +139,22 @@ class TabObserver : public WebContentsObserver {
         web_contents, web_contents->GetLastCommittedURL());
   }
 
+  void PrimaryMainFrameRenderProcessGone(base::TerminationStatus status) override {
+    LOG(WARNING) << "KOBrowser: page renderer exited, status="
+                 << static_cast<int>(status);
+    ScheduleRecovery();
+  }
+
+  void OnVisibilityChanged(Visibility visibility) override {
+    // A popup may have shared the lost renderer with the frozen page below.
+    if (visibility == Visibility::VISIBLE && web_contents()->IsCrashed()) {
+      ScheduleRecovery();
+    }
+  }
+
   void DidStartNavigation(NavigationHandle* handle) override {
     if (handle->IsInPrimaryMainFrame() && !handle->IsSameDocument()) {
+      recovery_.Stop();
       handle->SetIsOverridingUserAgent(
           KindleBrowserData::Get()->settings().mobile);
       // (Preferences may have been recomputed since.)
@@ -158,6 +175,10 @@ class TabObserver : public WebContentsObserver {
     }
     if (handle->IsInPrimaryMainFrame() && handle->HasCommitted() &&
         !handle->IsSameDocument() && !handle->IsErrorPage()) {
+      // A reload that crashes again must not start a reload loop.
+      if (handle->GetReloadType() == ReloadType::NONE) {
+        tried_recovery_ = false;
+      }
       KindleBrowserData::Get()->HandleNavigation(web_contents(),
                                                  handle->GetURL());
     }
@@ -174,6 +195,29 @@ class TabObserver : public WebContentsObserver {
   }
 
  private:
+  void ScheduleRecovery() {
+    // Let Chromium finish tearing down the dead frame before navigating.
+    recovery_.Start(FROM_HERE, base::TimeDelta(), this, &TabObserver::Recover);
+  }
+
+  void Recover() {
+    WebContents* contents = web_contents();
+    if (!contents || tried_recovery_ || !contents->IsCrashed() ||
+        contents->GetVisibility() != Visibility::VISIBLE) {
+      return;
+    }
+    auto& controller = contents->GetController();
+    const auto* entry = controller.GetLastCommittedEntry();
+    if (controller.GetPendingEntry() || !entry || entry->GetHasPostData() ||
+        !entry->GetURL().SchemeIsHTTPOrHTTPS()) {
+      return;
+    }
+    tried_recovery_ = true;
+    controller.Reload(ReloadType::NORMAL, /*check_for_repost=*/true);
+  }
+
+  base::OneShotTimer recovery_;
+  bool tried_recovery_ = false;
   base::RepeatingClosure on_navigated_;
 };
 

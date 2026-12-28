@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-28
+
+### Browser
+* If a website's renderer exits while you're reading, KOBrowser now tries
+  to reload the page once instead of leaving it blank. It skips pages
+  that would resubmit a form.
+
 ## [0.1.4] - 2026-12-28
 
 ### Speed and memory
