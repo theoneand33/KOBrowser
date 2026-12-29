@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-30
+
 ### Speed and memory
 * Pages need much less memory while they load, app.t3.codes about half. Freed
   memory was held back by a Chromium test setting. On 512 MB devices this could
