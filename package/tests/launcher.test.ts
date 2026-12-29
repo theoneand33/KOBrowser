@@ -33,7 +33,7 @@ test("Kobo launcher selects cache, reuses fontconfig and opts into DevTools", as
     const args = await run("tmpfs", "0");
     expect(args).toContain("--default-tile-width=1272\n--default-tile-height=512\n");
     expect(args).toContain("--disk-cache-size=8388608");
-    expect(args).toContain("--disable-features=BackForwardCache");
+    expect(args).toContain("--disable-features=BackForwardCache,BackgroundResourceFetch\n");
     expect(args).toContain("--js-flags=--no-turbofan\n");
     expect(args).not.toContain("remote-debugging");
     expect(await Bun.file(dir + "/net").exists()).toBe(false);

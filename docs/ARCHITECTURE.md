@@ -144,6 +144,8 @@ Settings take effect as follows:
   memory, and a memory cache rejects files larger than an eighth of its size.
   V8's compiled code is only reused for scripts that are in the HTTP cache. The
   shell also asks Blink to save that code on the first visit, not the second.
+  The launcher turns off `BackgroundResourceFetch`, with which module scripts
+  never found their saved code.
 * **PartitionAlloc without `madvise()`**: the Kobo Libra 2 kernel is built
   without it. Where `madvise` fails with `ENOSYS`, discarded memory is
   replaced with fresh anonymous pages instead, which has the same effect.

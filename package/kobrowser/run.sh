@@ -193,6 +193,8 @@ run_browser() {
     fi
     SCALE=${KOBROWSER_SCALE:-2}
     # TurboFan added work on our script-heavy benchmarks (bench/README.md).
+    # BackgroundResourceFetch doesn't find the saved compiled code of module
+    # scripts, so web apps would be compiled again at every start.
 
     [ "$interrupted" = 0 ] || exit 143
     log "starting on $DEVICE: $url"
@@ -209,7 +211,7 @@ run_browser() {
         --force-device-scale-factor="$SCALE" \
         --default-tile-width="$W" --default-tile-height=512 \
         --disable-background-networking --disable-component-update --mute-audio \
-        --disable-features=BackForwardCache --enable-features=NetworkServiceInProcess2 --disable-smooth-scrolling \
+        --disable-features=BackForwardCache,BackgroundResourceFetch --enable-features=NetworkServiceInProcess2 --disable-smooth-scrolling \
         --enable-logging=stderr ${KOBROWSER_FLAGS:-} "$url" >> "$LOG" 2>&1 < /dev/null &
     bpid=$!
     trap 'exit 143' HUP INT TERM

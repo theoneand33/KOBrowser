@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-30
+
 ### Browser
 * Logins last: cookies are now saved. They used to be lost whenever the
   browser closed.
