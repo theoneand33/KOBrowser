@@ -166,6 +166,10 @@ tuned for these devices:
 * single process for networking and GPU, one renderer process;
 * V8 without TurboFan, its slowest compiler (`--no-turbofan`);
 * low-end device mode;
+* without Chromium's field trial test configuration
+  (`--disable-field-trial-config`), which unbranded builds apply by default.
+  Its PartitionAlloc quarantine held freed memory until the running task ended:
+  opening app.t3.codes peaked at about 370 MB instead of 180 MB;
 * no smooth scrolling;
 * device scale factor 2.
 

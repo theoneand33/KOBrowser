@@ -195,6 +195,9 @@ run_browser() {
     # TurboFan added work on our script-heavy benchmarks (bench/README.md).
     # BackgroundResourceFetch doesn't find the saved compiled code of module
     # scripts, so web apps would be compiled again at every start.
+    # Chromium applies its field trial test configuration to unbranded builds.
+    # One of those trials keeps all memory a page frees until the running task
+    # ends: hundreds of MB while a big web app starts.
 
     [ "$interrupted" = 0 ] || exit 143
     log "starting on $DEVICE: $url"
@@ -210,6 +213,7 @@ run_browser() {
         --enable-low-end-device-mode --disable-site-isolation-trials --renderer-process-limit=1 \
         --force-device-scale-factor="$SCALE" \
         --default-tile-width="$W" --default-tile-height=512 \
+        --disable-field-trial-config \
         --disable-background-networking --disable-component-update --mute-audio \
         --disable-features=BackForwardCache,BackgroundResourceFetch --enable-features=NetworkServiceInProcess2 --disable-smooth-scrolling \
         --enable-logging=stderr ${KOBROWSER_FLAGS:-} "$url" >> "$LOG" 2>&1 < /dev/null &

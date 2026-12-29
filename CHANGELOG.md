@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Speed and memory
+* Pages need much less memory while they load, app.t3.codes about half. Freed
+  memory was held back by a Chromium test setting. On 512 MB devices this could
+  end the page and leave it blank.
+
+### Upgrading
+* Data that sites keep on the device is reset once, because it is stored in
+  another format. You may have to sign in again.
+
 ## [0.1.8] - 2026-12-30
 
 ### Browser

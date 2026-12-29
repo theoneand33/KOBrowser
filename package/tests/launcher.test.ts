@@ -35,6 +35,7 @@ test("Kobo launcher selects cache, reuses fontconfig and opts into DevTools", as
     expect(args).toContain("--disk-cache-size=8388608");
     expect(args).toContain("--disable-features=BackForwardCache,BackgroundResourceFetch\n");
     expect(args).toContain("--js-flags=--no-turbofan\n");
+    expect(args).toContain("--disable-field-trial-config\n");
     expect(args).not.toContain("remote-debugging");
     expect(await Bun.file(dir + "/net").exists()).toBe(false);
     const conf = dir + "/kobrowser.fonts.conf";
