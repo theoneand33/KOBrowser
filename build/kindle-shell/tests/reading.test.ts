@@ -140,3 +140,59 @@ test("paging through a long article in the reader shows every line", async () =>
     rmSync(dir, { recursive: true, force: true });
   }
 }, 30_000);
+
+test("turn pages in an app that scrolls a panel under a floating reply box", async () => {
+  const dir = mkdtempSync(tmpdir() + "/kobrowser-reader-");
+  try {
+    const chrome = Bun.which("google-chrome") ?? Bun.which("chromium");
+    if (!chrome) throw Error("Install Chromium or Google Chrome for the reader test");
+    const source = await Bun.file(import.meta.dir + "/../content/shell/browser/reading.h").text();
+    const page = source.split('kTurnPage[] = uR"JS(')[1].split(')JS"')[0];
+    const path = dir + "/app.html";
+    await Bun.write(path, `<!doctype html>
+      <style>
+        html, body { margin: 0; height: 100%; overflow: hidden }
+        #chat { position: absolute; inset: 0; overflow-y: auto }
+        #chat pre { height: 100px; overflow: auto; margin: 0 }
+        #reply { position: absolute; inset: auto 0 0; height: 150px }
+      </style>
+      <div id="chat">${"<pre>" + "code\n".repeat(50) + "</pre>"}</div>
+      <div id="reply">Reply</div>
+      <script>
+      const chat = document.querySelector("#chat");
+      chat.innerHTML = chat.innerHTML.repeat(40);
+      const shown = chat.clientHeight - 150;
+      ${page}(1);
+      const down = chat.scrollTop;
+      ${page}(-1);
+      const up = chat.scrollTop;
+      const boxes = [...chat.children].every(box => box.scrollTop === 0);
+      // Follow new messages until the user scrolls, as chats do.
+      let follow = true;
+      chat.addEventListener("wheel", e => { if (e.deltaY < 0) follow = false; });
+      const message = () => {
+        chat.append(chat.firstElementChild.cloneNode(true));
+        if (follow) chat.scrollTop = chat.scrollHeight;
+      };
+      message();
+      const end = chat.scrollTop;
+      ${page}(-1);
+      message();
+      const stays = chat.scrollTop < end;
+      // An app that handles the event moves by itself.
+      const before = chat.scrollTop;
+      chat.addEventListener("wheel", e => e.preventDefault());
+      ${page}(-1);
+      const handled = chat.scrollTop === before;
+      document.body.textContent = JSON.stringify(
+          [down > shown * 0.8, down < shown, up === 0, boxes, stays, handled]);
+      </script>`);
+    const result = Bun.spawnSync([chrome, "--headless", "--no-sandbox",
+      "--disable-gpu", "--user-data-dir=" + dir + "/profile",
+      "--window-size=632,795", "--dump-dom", pathToFileURL(path).href]);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString()).toContain("[true,true,true,true,true,true]");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 30_000);

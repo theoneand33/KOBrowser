@@ -82,6 +82,7 @@ All changes are applied by scripts that are safe to run again:
 | Chromium shell, Blink, Views and cc | cache limits, popup handling, motion and Lite Mode | `build/patches/eink.patch` |
 | `components/viz/service/display/direct_renderer.cc`, `skia/BUILD.gn` | raster tiles are copied to the screen, not filtered | `build/patches/software_compositor.patch` |
 | `content/shell/browser/shell_content_browser_client.cc` | the storage service runs in the browser process | `build/patches/storage_in_process.patch` |
+| `content/shell/browser/shell_content_browser_client.cc` | cookies and the HTTP cache are kept on the drive | `build/patches/persistent_network.patch` |
 | `base/allocator/partition_allocator/.../page_allocator_internals_posix.h` | works on kernels built without `madvise()` (Kobo Libra 2) | `build/patches/apply_pa_no_madvise.py` |
 | `gin/v8_platform_page_allocator.cc` | V8 keeps its code pages intact on kernels without `madvise()` | `build/patches/jit_without_madvise.patch` |
 | `.gn`, `kindle_root/BUILD.gn` (new) | a build graph rooted at `content_shell` only (avoids `//chrome`) | `build/build.sh gen` |

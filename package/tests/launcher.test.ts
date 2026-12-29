@@ -41,6 +41,8 @@ test("Kobo launcher selects cache, reuses fontconfig and opts into DevTools", as
     const inode = statSync(conf).ino;
     const debug = await run("ext4", "1");
     expect(debug).toContain("--disk-cache-size=33554432");
+    // Kobo's /tmp is RAM: the cache has to be on the drive to outlast a restart.
+    expect(debug).toContain("--disk-cache-dir=" + dir + "/profile/cache\n");
     expect(debug).toContain("--remote-debugging-port=9222");
     expect(statSync(conf).ino).toBe(inode);
     const small = await run("tmpfs", "0", 524288);

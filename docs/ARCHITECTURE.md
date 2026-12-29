@@ -100,7 +100,10 @@ only the blocks near the screen are laid out. The bookmarks and history pages
 do the same with lists of 20 entries. Text view
 instead navigates to a bounded data URL with escaped text and a restrictive
 content security policy. Back uses Chromium navigation history. The Kobo
-page keys (Linux 193/194, F23/F24) use the toolbar's page-turn handler.
+page keys (Linux 193/194, F23/F24) use the toolbar's page-turn handler. It
+scrolls the panel in the middle of the screen if there is one, by the height
+left visible under floating boxes, and sends a wheel event first, because
+chats keep jumping to the newest message until the user scrolls.
 
 Settings take effect as follows:
 * **Text size**: Chromium's default zoom level.
@@ -136,6 +139,11 @@ Settings take effect as follows:
   `build/patches/storage_in_process.patch`. Chromium gives it a process of its
   own when there is a profile folder to confine it to, but the browser runs
   without a sandbox and memory is short.
+* **Cookies and HTTP cache on the drive**:
+  `build/patches/persistent_network.patch`. content_shell keeps both in
+  memory, and a memory cache rejects files larger than an eighth of its size.
+  V8's compiled code is only reused for scripts that are in the HTTP cache. The
+  shell also asks Blink to save that code on the first visit, not the second.
 * **PartitionAlloc without `madvise()`**: the Kobo Libra 2 kernel is built
   without it. Where `madvise` fails with `ENOSYS`, discarded memory is
   replaced with fresh anonymous pages instead, which has the same effect.

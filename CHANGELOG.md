@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Browser
+* Logins last: cookies are now saved. They used to be lost whenever the
+  browser closed.
+* The page buttons, on the toolbar and on the Kobo, work in web apps that
+  scroll a panel instead of the page, such as app.t3.codes. They stay where
+  you turned to while a chat is receiving a reply.
+
+### Speed and memory
+* Large web apps open faster from the second time on: their files and compiled
+  scripts are kept on the drive. Before, files over 512 KB were downloaded and
+  compiled again every time on low-memory devices.
+
 ## [0.1.7] - 2026-12-29
 
 ### Browser

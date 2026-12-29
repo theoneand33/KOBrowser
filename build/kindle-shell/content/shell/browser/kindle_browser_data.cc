@@ -36,6 +36,7 @@
 #include "net/base/url_util.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
+#include "third_party/blink/public/mojom/v8_cache_options.mojom.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/ozone/platform/fbdev/eink_activity.h"
 
@@ -731,6 +732,10 @@ bool KindleBrowserData::ConfigurePreferences(
   update(prefs.animation_policy, Animation::kImageAnimationPolicyNoAnimation);
   update(prefs.lazy_load_enabled, true);
   update(prefs.output_device_update_ability_type, Update::kSlowType);
+  // Keep compiled scripts from the first visit on. By default they are saved
+  // on the second visit and used on the third.
+  update(prefs.v8_cache_options,
+         blink::mojom::V8CacheOptions::kCodeWithoutHeatCheck);
   return changed;
 }
 

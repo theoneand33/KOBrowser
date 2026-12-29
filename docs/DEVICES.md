@@ -40,7 +40,7 @@ enough with `--renderer-process-limit=1`.
 | --- | --- | --- |
 | Browser | `/mnt/onboard/.adds/kobrowser` | `/mnt/us/kobrowser` |
 | Profile (cookies, bookmarks, history, settings) | `.adds/kobrowser/profile` | `/var/local/kobrowser` (the USB drive can't lock files) |
-| HTTP cache (4 MiB on tmpfs or ramfs with the low-memory profile, normally 8 MiB, 32 MiB otherwise) | `/tmp/kobrowser-cache` | `/var/tmp/kobrowser-cache` |
+| HTTP cache (4 MiB on tmpfs or ramfs with the low-memory profile, normally 8 MiB, 32 MiB otherwise) | `.adds/kobrowser/profile/cache` | `/var/tmp/kobrowser-cache` |
 | Log | `/tmp/kobrowser.log` | `/var/tmp/kobrowser.log` |
 
 Bookmarks, history and settings are plain JSON files in `<profile>/kindle/`.
@@ -98,8 +98,8 @@ only when separately configured.
 
 **Reader mode** displays visible text from the first article, main section or
 page body. Links and images stay on the original page. Choose **Reader mode**
-again to return. The page buttons scroll the main document or reader, so
-they may have no effect in a site with a separate scrolling panel.
+again to return. The page buttons scroll the document, the reader or, in web
+apps, the panel in the middle of the screen.
 
 **Text view (reload on Back)** is available with the low-memory profile.
 It opens the extracted text in a separate, script-free document so Chromium

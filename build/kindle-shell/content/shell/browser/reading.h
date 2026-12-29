@@ -67,13 +67,45 @@ inline constexpr char16_t kReader[] = uR"JS(
 })
 )JS";
 
-// Leave a couple of lines visible for orientation.
+// Leave a couple of lines visible for orientation. Apps often scroll a panel
+// and not the document, so turn the panel in the middle of the screen, and by
+// the height that shows: a toolbar or reply box may float over its edges.
 inline constexpr char16_t kTurnPage[] = uR"JS(
 (direction => {
-  const target = globalThis.reader?.isConnected ? globalThis.reader :
-      document.scrollingElement;
-  if (target) target.scrollBy({top:direction * Math.round(target.clientHeight * 0.9),
-                               behavior:'instant'});
+  const turn = (target, height) => {
+    const top = direction * Math.round(height * 0.9);
+    // Chats that follow new messages only let go when the user scrolls, which
+    // they tell from input events. A page that handles the event scrolls itself.
+    if (target.dispatchEvent(new WheelEvent('wheel',
+            {deltaY:top, bubbles:true, cancelable:true, composed:true}))) {
+      target.scrollBy({top, behavior:'instant'});
+    }
+  };
+  if (globalThis.reader?.isConnected) {
+    turn(globalThis.reader, globalThis.reader.clientHeight);
+    return;
+  }
+  const page = document.scrollingElement;
+  const x = innerWidth / 2;
+  for (let e = document.elementFromPoint(x, innerHeight / 2);
+       e && e !== page && e !== document.body; e = e.parentElement) {
+    // Skip small boxes such as code samples, and panels already at their end.
+    if (e.clientHeight < innerHeight / 2 ||
+        !/auto|scroll/.test(getComputedStyle(e).overflowY) ||
+        (direction < 0 ? e.scrollTop < 1 :
+                         e.scrollTop + e.clientHeight > e.scrollHeight - 1)) {
+      continue;
+    }
+    const shows = y => e.contains(document.elementFromPoint(x, y));
+    const box = e.getBoundingClientRect();
+    let top = Math.max(box.top, 0) + 1;
+    let bottom = Math.min(box.bottom, innerHeight) - 1;
+    while (top < innerHeight / 2 && !shows(top)) top += 8;
+    while (bottom > innerHeight / 2 && !shows(bottom)) bottom -= 8;
+    turn(e, bottom - top);
+    return;
+  }
+  if (page) turn(page, page.clientHeight);
 })
 )JS";
 

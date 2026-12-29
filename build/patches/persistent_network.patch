@@ -1,0 +1,30 @@
+diff --git a/content/shell/browser/shell_content_browser_client.cc b/content/shell/browser/shell_content_browser_client.cc
+index f28b257..dfd66e1 100644
+--- a/content/shell/browser/shell_content_browser_client.cc
++++ b/content/shell/browser/shell_content_browser_client.cc
+@@ -824,6 +824,25 @@ void ShellContentBrowserClient::ConfigureNetworkContextParams(
+         cert_verifier_creation_params) {
+   ConfigureNetworkContextParamsForShell(context, network_context_params,
+                                         cert_verifier_creation_params);
++  if (in_memory) {
++    return;
++  }
++  // content_shell keeps cookies and the HTTP cache in memory. Store them, so
++  // logins last and big scripts are neither fetched nor compiled every time.
++  // V8's code cache only works for scripts that are in the HTTP cache.
++  const base::FilePath data = context->GetPath().Append(relative_partition_path);
++  const base::FilePath cache =
++      base::CommandLine::ForCurrentProcess()->GetSwitchValuePath(
++          "disk-cache-dir");
++  auto paths = network::mojom::NetworkContextFilePaths::New();
++  paths->data_directory = data.AppendASCII("Network");
++  paths->cookie_database_name = base::FilePath::FromASCII("Cookies");
++  paths->http_cache_directory =
++      cache.empty() ? data.AppendASCII("Cache")
++                    : cache.Append(relative_partition_path);
++  network_context_params->file_paths = std::move(paths);
++  // The e-readers have no key store, and encryption without one is fatal.
++  network_context_params->enable_encrypted_cookies = false;
+ }
+ 
+ std::vector<base::FilePath>

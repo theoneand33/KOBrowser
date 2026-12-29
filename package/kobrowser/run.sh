@@ -35,6 +35,10 @@ LOG=$TMP/kobrowser.log
 NICKEL_HELPERS="sickel hindenburg fickel strickel fontickel adobehost foxitpdf iink fmon nanoclock.lua"
 PIDFILE=$TMP/kobrowser.pid
 PROFILE=${KOBROWSER_PROFILE:-${PROFILE_DEFAULT:-$DIR/profile}}
+# On Kobo /tmp is RAM and empty after a restart: big web apps would download
+# and compile all their scripts again. The Kindle's profile partition is small.
+CACHE=$TMP/kobrowser-cache
+[ "$DEVICE" = kobo ] && CACHE=$PROFILE/cache
 
 log() { echo "$(date +%T) run.sh: $*" >> "$LOG"; }
 
@@ -140,7 +144,7 @@ run_browser() {
     [ -n "$url" ] || url=$(cat "$PROFILE/kindle/home.txt" 2>/dev/null)
     [ -n "$url" ] || url=$URL_DEFAULT
     : > "$LOG"
-    mkdir -p "$PROFILE" "$TMP/kobrowser-cache"
+    mkdir -p "$PROFILE" "$CACHE"
     fonts_conf
     # MemTotal excludes the kernel's reserved pages. Only auto-select on Kobo.
     if [ -z "${KOBROWSER_LOW_MEMORY:-}" ]; then
@@ -162,7 +166,7 @@ run_browser() {
     fi
     log "low_memory=$KOBROWSER_LOW_MEMORY"
     cache_bytes=33554432
-    case $(stat -f -c %T "$TMP/kobrowser-cache" 2>/dev/null) in
+    case $(stat -f -c %T "$CACHE" 2>/dev/null) in
         tmpfs|ramfs) cache_bytes=$ram_cache ;;
     esac
     debug_flags=
@@ -196,7 +200,7 @@ run_browser() {
     "$DIR/lib/ld-linux-armhf.so.3" --library-path "$DIR/lib" ${KOBROWSER_PRELOAD:+--preload "$KOBROWSER_PRELOAD"} "$DIR/bin/content_shell" \
         --browser-subprocess-path="$DIR/bin/content_shell.sh" \
         --no-zygote --no-sandbox --ozone-platform=fbdev \
-        --user-data-dir="$PROFILE" --disk-cache-dir="$TMP/kobrowser-cache" --disk-cache-size="$cache_bytes" \
+        --user-data-dir="$PROFILE" --disk-cache-dir="$CACHE" --disk-cache-size="$cache_bytes" \
         --disable-dev-shm-usage \
         $debug_flags \
         --disable-blink-features=CaretBlinking --js-flags=--no-turbofan \
