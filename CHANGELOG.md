@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-30
+
 ### E-ink
 * Typed letters appear sooner on every site. They use the fast waveform and no
   longer wait for the slow page rate or for the key to finish flashing.
