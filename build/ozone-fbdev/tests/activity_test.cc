@@ -53,6 +53,13 @@ int main() {
   activity.Tap(start + 2000ms);
   activity.Scroll(start + 2000ms);
   assert(activity.Get(start + 2000ms) == State::kTapping);
+  // A finger that moves the page is told apart from a page turned by a button,
+  // which must stay clean even right after a drag.
+  small.Drag(start + 5000ms);
+  assert(small.Get(start + 5349ms) == State::kDragging);
+  assert(small.FramesPerSecond(start + 5000ms) == 6);
+  small.TurnPage(start + 5100ms);
+  assert(small.Get(start + 5100ms) == State::kScrolling);
   // Turning the page with a toolbar button is a scroll, not a tap: the page
   // must not be drawn with the fast waveform, even if its frame comes late.
   activity.TurnPage(start + 2000ms);

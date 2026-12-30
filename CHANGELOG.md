@@ -5,6 +5,9 @@
 ### E-ink
 * Typed letters appear sooner on every site. They use the fast waveform and no
   longer wait for the slow page rate or for the key to finish flashing.
+* Dragging the page with a finger updates about twice as often, in black and
+  white. The page is redrawn cleanly, with a short flash, when it stops. The page
+  buttons draw as before.
 
 ### Browser
 * The on-screen keyboard has a number row above the letters. It is a quarter

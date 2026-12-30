@@ -25,7 +25,7 @@ inline bool LowMemoryProfile() {
 class EinkActivity {
  public:
   using Clock = std::chrono::steady_clock;
-  enum class State { kReading, kLoading, kTyping, kScrolling, kTapping };
+  enum class State { kReading, kLoading, kTyping, kScrolling, kDragging, kTapping };
 
   // Typing only draws a line of text, so more frames cost little.
   static constexpr int kTypingFps = 10;
@@ -39,11 +39,18 @@ class EinkActivity {
     const auto until = now + std::chrono::milliseconds(350);
     scroll_until_.store(until.time_since_epoch().count());
   }
+  // A finger moves the page. Showing the movement matters more than its looks:
+  // the panel draws it in black and white and cleans up afterwards.
+  void Drag(Clock::time_point now = Clock::now()) {
+    Scroll(now);
+    drag_until_.store(scroll_until_.load());
+  }
   // A button turned the page. The next frames show the new page, not the answer
   // to the tap: the fast waveform would leave the old page behind wherever the
   // new one is gray.
   void TurnPage(Clock::time_point now = Clock::now()) {
     tap_until_.store(0);
+    drag_until_.store(0);
     Scroll(now);
   }
   // A toolbar button or menu changed in answer to a finger.
@@ -64,6 +71,9 @@ class EinkActivity {
     if (now.time_since_epoch().count() < tap_until_.load()) {
       return State::kTapping;
     }
+    if (now.time_since_epoch().count() < drag_until_.load()) {
+      return State::kDragging;
+    }
     if (now.time_since_epoch().count() < scroll_until_.load()) {
       return State::kScrolling;
     }
@@ -78,7 +88,8 @@ class EinkActivity {
     if (state == State::kTyping) {
       return kTypingFps;
     }
-    return state == State::kScrolling || state == State::kTapping
+    return state == State::kScrolling || state == State::kDragging ||
+                   state == State::kTapping
                ? scroll_fps_
                : normal_fps_;
   }
@@ -88,6 +99,7 @@ class EinkActivity {
   const int scroll_fps_;
   std::atomic<bool> loading_{false};
   std::atomic<Clock::rep> scroll_until_{0};
+  std::atomic<Clock::rep> drag_until_{0};
   std::atomic<Clock::rep> tap_until_{0};
   std::atomic<Clock::rep> type_until_{0};
 };

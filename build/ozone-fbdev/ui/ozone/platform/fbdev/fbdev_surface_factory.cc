@@ -131,6 +131,11 @@ class Framebuffer {
     return bpp == 8 ? changed : on_screen;
   }
 
+  // A key, a letter or a line of text, not the page.
+  bool IsSmall(const gfx::Rect& r) const {
+    return r.size().Area64() < size().Area64() / 6;
+  }
+
   // Never wait for the panel on an input or compositor thread. The queue
   // keeps keys and taps ahead of page updates. The command backend has only
   // one mode.
@@ -266,8 +271,9 @@ class Framebuffer {
   // Only the refresh sequence calls FBInk. eink_wait uses LAST_MARKER,
   // so another submission between refresh and wait would change its target.
   void UpdatePanel(const gfx::Rect& r, RefreshMode mode) {
-    const int waveform = mode == RefreshMode::kAuto ? PageWaveform()
-                                                    : static_cast<int>(mode);
+    const int waveform = mode == RefreshMode::kAuto   ? PageWaveform()
+                         : mode == RefreshMode::kDrag ? 1  // DU
+                                                      : static_cast<int>(mode);
     if (eink_refresh_(r.y(), r.x(), r.width(), r.height(), waveform) < 0) {
       // A rejected update has no completion marker to wait for.
       LOG(ERROR) << "fbdev: panel refresh failed";
@@ -275,7 +281,7 @@ class Framebuffer {
         RunCommand(r);
         return;
       }
-    } else if (eink_wait_ && mode == RefreshMode::kFast) {
+    } else if (eink_wait_ && mode == RefreshMode::kFast && IsSmall(r)) {
       // Key presses and typed text follow each other closely. The panel driver
       // runs them side by side, and queues them where they overlap; waiting
       // here would hold up a letter until its key has finished flashing.
@@ -308,8 +314,10 @@ class Framebuffer {
       }
       UpdatePanel(update.rect, update.mode);
       if (settle_ms > 0 && (update.mode == RefreshMode::kAuto ||
-                            update.mode == RefreshMode::kFast)) {
+                            update.mode == RefreshMode::kFast ||
+                            update.mode == RefreshMode::kDrag)) {
         settle_rect_.Union(update.rect);
+        dragged_ |= update.mode == RefreshMode::kDrag;
       }
     }
     // Arm one cleanup after the burst, measured from panel completion.
@@ -342,8 +350,11 @@ class Framebuffer {
       UpdatePanel(gfx::Rect(size()), RefreshMode::kFlash);
       ghosting().Flashed();
     } else {
-      UpdatePanel(settle_rect_, RefreshMode::kFull);
+      // Black and white frames leave gray remains, which only a flash clears.
+      UpdatePanel(settle_rect_,
+                  dragged_ ? RefreshMode::kFlash : RefreshMode::kFull);
     }
+    dragged_ = false;
     settle_rect_ = gfx::Rect();
   }
 
@@ -379,6 +390,7 @@ class Framebuffer {
   bool running_ = false;  // Guarded by |lock_|.
   // Only accessed on |refresh_runner_|.
   gfx::Rect settle_rect_;
+  bool dragged_ = false;
   base::OneShotTimer settle_timer_;
 };
 
@@ -477,12 +489,14 @@ class FbdevCanvas : public SurfaceOzoneCanvas {
     const EinkActivity::State state = eink_activity.Get();
     // Typed text is a small change. A large one is the page itself, moved by
     // the keyboard or replaced, and needs the page waveform.
-    const bool typed = state == EinkActivity::State::kTyping &&
-                       changed.size().Area64() < fb->size().Area64() / 6;
-    fb->Refresh(first_frame_ ? r + origin.OffsetFromOrigin() : changed,
-                typed || state == EinkActivity::State::kTapping
-                    ? RefreshMode::kFast
-                    : RefreshMode::kAuto);
+    RefreshMode mode = RefreshMode::kAuto;
+    if (state == EinkActivity::State::kTapping ||
+        (state == EinkActivity::State::kTyping && fb->IsSmall(changed))) {
+      mode = RefreshMode::kFast;
+    } else if (state == EinkActivity::State::kDragging) {
+      mode = RefreshMode::kDrag;
+    }
+    fb->Refresh(first_frame_ ? r + origin.OffsetFromOrigin() : changed, mode);
     first_frame_ = false;
   }
   std::unique_ptr<gfx::VSyncProvider> CreateVSyncProvider() override {

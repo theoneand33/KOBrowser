@@ -288,7 +288,7 @@ class FbdevWindow : public HeadlessWindow, public PlatformEventDispatcher {
       }
       if (event->type() == EventType::kTouchMoved ||
           event->type() == EventType::kMousewheel) {
-        eink_activity.Scroll();
+        eink_activity.Drag();
       }
       const gfx::Point origin = GetBoundsInPixels().origin();
       located->set_root_location_f(screen);

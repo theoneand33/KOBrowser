@@ -54,7 +54,10 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
     and prevents a key press from replacing the completion marker of a page
     update. Pending changes merge by refresh mode. Fast updates (keys, taps on the
     toolbar and menu) go first, but alternate with any others that wait.
-  * Page content uses REAGL (GL16 where unavailable), also while scrolling. DU
+  * While a finger drags the page, DU shows the movement at about twice the
+    rate, and the area is redrawn with a flash once it settles.
+  * Other page content uses REAGL (GL16 where unavailable), also when a button
+    turns the page. DU
     is faster but only reaches black and white: the old page would stay visible
     wherever the new one is gray.
   * Once the screen has been still for 500 ms (750 ms on low memory), the area that changed gets one
