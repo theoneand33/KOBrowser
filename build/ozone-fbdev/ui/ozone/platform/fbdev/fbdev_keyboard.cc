@@ -45,8 +45,7 @@ sk_sp<SkTypeface> UiTypeface() {
 }
 
 // Share of the screen height the keyboard takes.
-constexpr float kHeightFraction = 0.30f;
-constexpr int kRows = 4;
+constexpr float kHeightFraction = 0.375f;
 
 constexpr SkColor kBackground = SkColorSetRGB(0xe0, 0xe0, 0xe0);
 constexpr SkColor kKeyFace = SK_ColorWHITE;
@@ -140,7 +139,14 @@ void FbdevKeyboard::Layout() {
     Action action;
   };
   using A = Action;
+  static const std::vector<Def> kNumbers = {
+      {"1", "1", 1, A::kText}, {"2", "2", 1, A::kText},
+      {"3", "3", 1, A::kText}, {"4", "4", 1, A::kText},
+      {"5", "5", 1, A::kText}, {"6", "6", 1, A::kText},
+      {"7", "7", 1, A::kText}, {"8", "8", 1, A::kText},
+      {"9", "9", 1, A::kText}, {"0", "0", 1, A::kText}};
   static const std::vector<std::vector<Def>> kLetters = {
+      kNumbers,
       {{"q", "q", 1, A::kText}, {"w", "w", 1, A::kText},
        {"e", "e", 1, A::kText}, {"r", "r", 1, A::kText},
        {"t", "t", 1, A::kText}, {"y", "y", 1, A::kText},
@@ -161,11 +167,7 @@ void FbdevKeyboard::Layout() {
        {"Enter", "", 1.5f, A::kEnter}, {"Hide", "", 1, A::kHide}},
   };
   static const std::vector<std::vector<Def>> kSymbols = {
-      {{"1", "1", 1, A::kText}, {"2", "2", 1, A::kText},
-       {"3", "3", 1, A::kText}, {"4", "4", 1, A::kText},
-       {"5", "5", 1, A::kText}, {"6", "6", 1, A::kText},
-       {"7", "7", 1, A::kText}, {"8", "8", 1, A::kText},
-       {"9", "9", 1, A::kText}, {"0", "0", 1, A::kText}},
+      kNumbers,
       {{"-", "-", 1, A::kText}, {"/", "/", 1, A::kText},
        {":", ":", 1, A::kText}, {";", ";", 1, A::kText},
        {"(", "(", 1, A::kText}, {")", ")", 1, A::kText},
@@ -184,7 +186,7 @@ void FbdevKeyboard::Layout() {
   const auto& rows = symbols_ ? kSymbols : kLetters;
   keys_.clear();
   const float unit = bounds_.width() / 10.0f;
-  const float row_h = static_cast<float>(bounds_.height()) / kRows;
+  const float row_h = static_cast<float>(bounds_.height()) / rows.size();
   for (size_t r = 0; r < rows.size(); ++r) {
     float units = 0;
     for (const Def& d : rows[r]) {
