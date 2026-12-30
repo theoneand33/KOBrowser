@@ -122,9 +122,34 @@ Settings take effect as follows:
 * **JavaScript and images**: Blink preferences, with exact host overrides
   applied on navigation and redirects.
 * **Lite Mode**: sets Blink's data saver preference and disables downloadable
-  fonts. The Chromium patch checks data saver in the speculative scanner,
-  lazy image loader and frame request filter.
+  fonts. The Chromium patch checks data saver in the speculative scanner and
+  lazy image loader.
+* **Block ads and trackers**: a Blink preference added by
+  `build/patches/ad_blocker.patch`, with the same per-host overrides.
 * **Mobile sites**: an Android-style user agent applied per navigation.
+
+## Ad blocker
+
+`build/adblock/hosts.txt` lists domains to block and exceptions: sites on which
+a domain is allowed, and folders or files that are allowed everywhere. `bun build/adblock/update.ts` refreshes it from EasyList and
+EasyPrivacy; run it before a release. It keeps the rules that block a whole
+domain. Rules for paths need a rule engine with far more memory and time per
+request, and are left out.
+
+When Chromium is patched, `generate.py` turns the list into a sorted table of
+hashes that is compiled in (0.8 MB). A lookup is a few binary searches. The table is
+constant, so processes share its pages and the kernel can drop them.
+
+`IsAdRequest()` (`ad_filter.cc`) decides for both places that block:
+* **`AdBlocker`** (renderer) installs Blink's own subresource filter for each
+  document, which covers the scripts, images, requests and WebSockets of pages.
+  Blink collapses blocked images. A style sheet hides the boxes of the largest
+  ad networks. Requests made by workers are not filtered.
+* **`AdFrameThrottle`** (browser process) blocks and collapses frames, whose
+  navigations the renderer's filter doesn't see.
+
+A listed site works when it is opened itself, but listed subdomains of the
+page's own site, which often are disguised trackers, are blocked.
 
 ## Updates
 

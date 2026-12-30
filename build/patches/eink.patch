@@ -121,31 +121,6 @@ index acfcc062..94c668ac 100644
 +           (loading_attr_value_ == LoadingAttributeValue::kAuto &&
 +            GetNetworkStateNotifier().SaveDataEnabled());
    }
-diff --git a/third_party/blink/renderer/core/loader/frame_fetch_context.cc b/third_party/blink/renderer/core/loader/frame_fetch_context.cc
-index 17fce4d9..2eb4e0f3 100644
---- a/third_party/blink/renderer/core/loader/frame_fetch_context.cc
-+++ b/third_party/blink/renderer/core/loader/frame_fetch_context.cc
-@@ -131,2 +131,3 @@ BASE_FEATURE(kFastMemoryCacheWithDevTools, base::FEATURE_ENABLED_BY_DEFAULT);
- #include "third_party/blink/renderer/platform/network/network_state_notifier.h"
-+#include "url/gurl.h"
- #include "third_party/blink/renderer/platform/network/network_utils.h"
-@@ -1479,2 +1480,16 @@ std::optional<ResourceRequestBlockedReason> FrameFetchContext::CanRequest(
-   }
-+  // Restrict Lite Mode to known third-party advertising and analytics hosts.
-+  // DomainIs matches whole DNS labels, including their subdomains.
-+  if (GetNetworkStateNotifier().SaveDataEnabled() && url.ProtocolIsInHttpFamily()) {
-+    const GURL target(url);
-+    for (const char* domain : {"doubleclick.net", "googlesyndication.com",
-+                               "googleadservices.com", "google-analytics.com",
-+                               "googletagmanager.com", "scorecardresearch.com",
-+                               "adnxs.com", "adsrvr.org", "hotjar.com",
-+                               "connect.facebook.net"}) {
-+      if (target.DomainIs(domain) && !GetSiteForCookies().IsFirstParty(target)) {
-+        return ResourceRequestBlockedReason::kOther;
-+      }
-+    }
-+  }
-   if (!resource_request.Url().IsValid()) {
 diff --git a/third_party/blink/renderer/core/loader/lazy_image_helper.cc b/third_party/blink/renderer/core/loader/lazy_image_helper.cc
 index 3a8f6847..b8f07b83 100644
 --- a/third_party/blink/renderer/core/loader/lazy_image_helper.cc

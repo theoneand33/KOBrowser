@@ -54,6 +54,7 @@ class KindleBrowserData {
   struct Site {
     bool javascript = true;
     bool images = true;
+    bool block_ads = true;
     bool operator==(const Site&) const = default;
   };
 

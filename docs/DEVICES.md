@@ -91,11 +91,17 @@ animation events may behave differently.
 
 **Lite Mode** defaults to on with the low-memory profile. Saved preferences
 take precedence. Enable it in **Browser settings** to use local
-fonts and filter requests to a small built-in list of third-party ad and
-analytics hosts. It also defers ordinary images until they approach the
+fonts. It also defers ordinary images until they approach the
 viewport when JavaScript is enabled. Explicit eager loading still works.
-If a site loses icons or stops working, turn Lite Mode off and reload it.
-JavaScript and image exceptions apply to the exact host, including subdomains
+If a site loses icons, turn Lite Mode off and reload it.
+
+**Block ads and trackers** is on by default. If a site stops working or asks you
+to turn off your ad blocker, open **Browser settings** from that site, choose
+**Use separate settings for this site** and turn it off there. The list is part
+of the release and is updated with it. Ads that a site serves from its own
+domain, such as YouTube's, are not blocked.
+
+JavaScript, image and ad exceptions apply to the exact host, including subdomains
 only when separately configured.
 
 **Reader mode** displays visible text from the first article, main section or

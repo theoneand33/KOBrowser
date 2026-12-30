@@ -1,0 +1,6 @@
+# The list for ad_hosts_test.cc.
+ads.example
+@@ads.example/lib/
+@@ads.example/ok.js
+@@cdn.ads.example friend.example
+metrics.shop.example

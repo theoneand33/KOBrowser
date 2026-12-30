@@ -40,6 +40,18 @@ jobs:
       - name: Test reading the list of releases
         working-directory: build/kindle-shell
         run: g++ -std=c++20 -O3 -I. tests/release_test.cc -o /tmp/release && /tmp/release
+      - name: Test the ad blocker's list
+        working-directory: build/kindle-shell
+        run: |
+          check() {  # <test> <list>
+            mkdir -p "/tmp/$1/content/shell/common"
+            python3 ../adblock/generate.py "$2" "/tmp/$1/content/shell/common/ad_hosts_data.inc"
+            g++ -std=c++20 -O3 -I. "-I/tmp/$1" "tests/$1.cc" \
+              content/shell/common/ad_hosts.cc -o "/tmp/$1/test"
+            "/tmp/$1/test"
+          }
+          check ad_hosts_test tests/ad_hosts.txt
+          check ad_list_test ../adblock/hosts.txt
       - name: Test grayscale conversion on the host and emulated ARM
         working-directory: build/ozone-fbdev
         run: |
@@ -79,8 +91,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - name: Test the launcher, reader and source stamping offline
-        run: bun test package/tests build/kindle-shell/tests build/tests
+      - name: Test the launcher, reader, ad list and source stamping offline
+        run: bun test package/tests build/kindle-shell/tests build/tests build/adblock/tests
       - name: Check that the benchmarks run
         run: bun bench/native.ts
       - name: Install LuaJIT
@@ -99,7 +111,7 @@ jobs:
           done
       - name: Python and JSON
         run: |
-          python3 -m py_compile build/patches/apply_pa_no_madvise.py
+          python3 -m py_compile build/patches/apply_pa_no_madvise.py build/adblock/generate.py
           python3 -m json.tool package/kindle/extensions/kobrowser/menu.json > /dev/null
       - name: VERSION and CHANGELOG agree
         run: |
