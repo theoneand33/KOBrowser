@@ -12,6 +12,7 @@
   connection is lost. The pages in the menu, such as Browser settings, open even
   while another page is still waiting for the network.
 * The reload button stops the page while it is loading.
+* **Go home** in the menu opens the home page chosen in Browser settings.
 * Updates without a computer: **Check for updates** in the menu finds, downloads
   and installs new releases. Bookmarks, settings and logins are kept. This version
   itself still has to be installed over USB.

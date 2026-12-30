@@ -198,7 +198,8 @@ run_browser() {
         export FBDEV_PAGE_KEYS=${FBDEV_PAGE_KEYS:-normal}
     fi
     KOBROWSER_DIR=$DIR KOBROWSER_DEVICE=$DEVICE KOBROWSER_VERSION=$(cat "$DIR/VERSION" 2>/dev/null)
-    export KOBROWSER_DIR KOBROWSER_DEVICE KOBROWSER_VERSION
+    KOBROWSER_HOME_DEFAULT=$URL_DEFAULT   # for Go home in the menu
+    export KOBROWSER_DIR KOBROWSER_DEVICE KOBROWSER_VERSION KOBROWSER_HOME_DEFAULT
     log "low_memory=$KOBROWSER_LOW_MEMORY"
     cache_bytes=33554432
     case $(stat -f -c %T "$CACHE" 2>/dev/null) in
