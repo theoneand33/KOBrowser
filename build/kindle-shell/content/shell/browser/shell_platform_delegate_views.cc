@@ -7,7 +7,7 @@
 // kindle patch: content_shell's Views window with an e-reader toolbar, laid
 // out like the Kindle's own browser:
 //
-//   [<] [>] [ x | address / search ........ ] [reload] [menu] [X]
+//   [<] [>] [ address / search ........ | x ] [reload] [menu] [X]
 //
 // The x in the address box clears it and opens the keyboard.
 // Reload is a stop button while a page loads.
@@ -934,7 +934,7 @@ class ShellView : public views::BoxLayoutView,
     back_button_->SetEnabled(false);
     forward_button_->SetEnabled(false);
 
-    // The frame is around both the clear button and the text field.
+    // The frame is around both the text field and the clear button.
     auto* address_box =
         toolbar->AddChildView(std::make_unique<views::FlexLayoutView>());
     address_box->SetOrientation(views::LayoutOrientation::kHorizontal);
@@ -948,12 +948,6 @@ class ShellView : public views::BoxLayoutView,
                                  views::MinimumFlexSizeRule::kPreferred,
                                  views::MaximumFlexSizeRule::kUnbounded));
 
-    auto* clear_button = address_box->AddChildView(std::make_unique<IconButton>(
-        Icon::kCross, u"Clear address",
-        base::BindRepeating(&ShellView::ClearAddress, base::Unretained(this))));
-    clear_button->SetPreferredSize(
-        gfx::Size(kClearButtonWidth, kToolbarHeight - 14));
-
     url_entry_ = address_box->AddChildView(std::make_unique<AddressField>());
     url_entry_->SetController(this);
     url_entry_->SetTextInputType(ui::TextInputType::TEXT_INPUT_TYPE_URL);
@@ -962,13 +956,19 @@ class ShellView : public views::BoxLayoutView,
     url_entry_->SetFontList(UiFont(15));
     url_entry_->SetBackgroundEnabled(false);  // the box's shows through
     url_entry_->SetBorder(
-        views::CreateEmptyBorder(gfx::Insets::TLBR(0, 2, 0, 8)));
+        views::CreateEmptyBorder(gfx::Insets::TLBR(0, 8, 0, 2)));
     views::FocusRing::Remove(url_entry_);
     url_entry_->SetProperty(
         views::kFlexBehaviorKey,
         views::FlexSpecification(views::LayoutOrientation::kHorizontal,
                                  views::MinimumFlexSizeRule::kScaleToMinimum,
                                  views::MaximumFlexSizeRule::kUnbounded));
+
+    auto* clear_button = address_box->AddChildView(std::make_unique<IconButton>(
+        Icon::kCross, u"Clear address",
+        base::BindRepeating(&ShellView::ClearAddress, base::Unretained(this))));
+    clear_button->SetPreferredSize(
+        gfx::Size(kClearButtonWidth, kToolbarHeight - 14));
 
     toolbar->AddChildView(std::make_unique<IconButton>(
         Icon::kPageUp, u"Page up",
