@@ -530,6 +530,14 @@ void KindleBrowserData::ClearBrowsingData() {
           BrowsingDataRemover::ORIGIN_TYPE_PROTECTED_WEB);
 }
 
+GURL KindleBrowserData::HomeUrl() const {
+  if (!settings_.home.empty()) {
+    return GURL(settings_.home);
+  }
+  const char* fallback = std::getenv("KOBROWSER_HOME_DEFAULT");
+  return fallback ? GURL(fallback) : GURL();
+}
+
 const std::string& KindleBrowserData::MobileUserAgent() {
   if (mobile_ua_.empty()) {
     // "Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36 (KHTML, like Gecko)

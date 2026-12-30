@@ -15,13 +15,14 @@ test("Kobo launcher selects cache, reuses fontconfig and opts into DevTools", as
       await Bun.write(file, "#!/bin/sh\n" + body + "\n");
       chmodSync(file, 0o755);
     };
-    await stub("lib/ld-linux-armhf.so.3", 'printf "%s\\n" "$@" "$KOBROWSER_LOW_MEMORY:$FBDEV_SETTLE_MS:$FBDEV_PAGE_KEYS" > "$TMPARGS"');
+    await stub("lib/ld-linux-armhf.so.3", 'printf "%s\\n" "$@" "$KOBROWSER_LOW_MEMORY:$FBDEV_SETTLE_MS:$FBDEV_PAGE_KEYS" "home=$KOBROWSER_HOME_DEFAULT" > "$TMPARGS"');
     await stub("stat", 'echo "$FILESYSTEM"');
     await stub("ifconfig", 'echo "$@" > "$IFARGS"');
     const run = async (fs: string, debug: string, memory = 900000,
-                       overrides: Record<string, string> = {}) => {
+                       overrides: Record<string, string> = {},
+                       url = ["about:blank"]) => {
       await Bun.write(dir + "/meminfo", `MemTotal: ${memory} kB\n`);
-      const result = Bun.spawnSync(["sh", dir + "/run.sh", "run", "about:blank"], {
+      const result = Bun.spawnSync(["sh", dir + "/run.sh", "run", ...url], {
         env: { PATH: dir + ":" + process.env.PATH, FILESYSTEM: fs,
           TMPARGS: dir + "/args", IFARGS: dir + "/net", KOBROWSER_DEBUG: debug, ...overrides },
       });
@@ -33,6 +34,9 @@ test("Kobo launcher selects cache, reuses fontconfig and opts into DevTools", as
     const args = await run("tmpfs", "0");
     expect(args).toContain("--default-tile-width=1272\n--default-tile-height=512\n");
     expect(args).toContain("--disk-cache-size=8388608");
+    // With no home page set, Go home opens the page the browser starts with.
+    expect(await run("tmpfs", "0", 900000, {}, []))
+      .toMatch(/^(https:\/\/.+)\n.*\nhome=\1$/m);
     expect(args).toContain("--disable-features=BackForwardCache,BackgroundResourceFetch\n");
     expect(args).toContain("--js-flags=--no-turbofan\n");
     expect(args).toContain("--disable-field-trial-config\n");

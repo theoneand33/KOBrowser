@@ -82,6 +82,10 @@ class KindleBrowserData {
 
   const Settings& settings() const { return settings_; }
 
+  // The home page from the settings, or run.sh's default when none is set.
+  // Invalid when there is neither.
+  GURL HomeUrl() const;
+
   // The mobile user agent, derived from content_shell's own.
   const std::string& MobileUserAgent();
 

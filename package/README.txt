@@ -28,7 +28,7 @@ In the browser
 The toolbar, like the Kindle's own browser: Back, Forward, the address box
 (type a web address or words to search; the X in it clears it), Reload,
 the menu and X (exit).
-Menu: Browser settings (home page, text size, JavaScript, images,
+Menu: Go home, Browser settings (home page, text size, JavaScript, images,
 mobile/desktop websites, clear cookies and history), Bookmarks,
 Bookmark this page, History, Check for updates, About this browser, Legal.
 A tap outside the menu closes it.
