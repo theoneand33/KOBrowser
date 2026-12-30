@@ -44,8 +44,11 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
   [FBInk](https://github.com/NiLuJe/FBInk), which knows the refresh ioctls of
   every Kindle and Kobo generation:
   * The fbdev VSync provider reports 5 Hz to the software compositor, or
-    8 Hz during scrolling and after a tap on the toolbar or menu. The low-memory profile uses 3 and 6 Hz. It adds no idle timer. The in-process compositor
+    8 Hz during scrolling and after a tap on the toolbar or menu. The low-memory profile uses 3 and 6 Hz. Typing on the on-screen keyboard uses 10 Hz. It adds no idle timer. The in-process compositor
     shares loading and scrolling state with the shell and input handler.
+  * Typed text uses the fast DU waveform, like the keys, and is cleaned up when
+    the screen settles. The worker doesn't wait after a fast update, so a key's
+    flash doesn't hold up its letter.
   * One background worker sends each update and waits for the panel to
     finish it (`eink_wait`). This keeps driver calls off the input thread
     and prevents a key press from replacing the completion marker of a page

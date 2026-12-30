@@ -28,6 +28,17 @@ int main() {
   assert(activity.Get(start + 600ms) == State::kLoading);
   activity.SetLoading(false);
   assert(activity.Get(start + 600ms) == State::kReading);
+  // Typed text shows at a higher rate on every device, but a finger that moves
+  // the page or presses a button goes first.
+  small.Type(start + 500ms);
+  assert(small.Get(start + 500ms) == State::kTyping);
+  assert(small.FramesPerSecond(start + 1999ms) == 10);
+  assert(small.FramesPerSecond(start + 2000ms) == 3);
+  small.Scroll(start + 600ms);
+  assert(small.Get(start + 600ms) == State::kScrolling);
+  assert(small.Get(start + 1000ms) == State::kTyping);
+  small.Tap(start + 1000ms);
+  assert(small.Get(start + 1000ms) == State::kTapping);
   // A tap is answered fast, also while the page loads or scrolls, and for as
   // long as two frames at the low-memory rate.
   activity.SetLoading(true);

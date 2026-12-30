@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### E-ink
+* Typed letters appear sooner on every site. They use the fast waveform and no
+  longer wait for the slow page rate or for the key to finish flashing.
+
 ### Browser
 * The on-screen keyboard has a number row above the letters. It is a quarter
   taller, so the letter keys keep their size.

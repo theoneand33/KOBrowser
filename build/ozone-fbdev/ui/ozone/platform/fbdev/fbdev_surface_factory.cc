@@ -275,6 +275,11 @@ class Framebuffer {
         RunCommand(r);
         return;
       }
+    } else if (eink_wait_ && mode == RefreshMode::kFast) {
+      // Key presses and typed text follow each other closely. The panel driver
+      // runs them side by side, and queues them where they overlap; waiting
+      // here would hold up a letter until its key has finished flashing.
+      return;
     } else if (eink_wait_ && eink_wait_() >= 0) {
       return;
     }
@@ -469,8 +474,13 @@ class FbdevCanvas : public SurfaceOzoneCanvas {
     }
     const gfx::Rect changed = fb->Blit(pixmap, r, origin + r.OffsetFromOrigin());
     // The panel may still show the previous application on the first swap.
+    const EinkActivity::State state = eink_activity.Get();
+    // Typed text is a small change. A large one is the page itself, moved by
+    // the keyboard or replaced, and needs the page waveform.
+    const bool typed = state == EinkActivity::State::kTyping &&
+                       changed.size().Area64() < fb->size().Area64() / 6;
     fb->Refresh(first_frame_ ? r + origin.OffsetFromOrigin() : changed,
-                eink_activity.Get() == EinkActivity::State::kTapping
+                typed || state == EinkActivity::State::kTapping
                     ? RefreshMode::kFast
                     : RefreshMode::kAuto);
     first_frame_ = false;

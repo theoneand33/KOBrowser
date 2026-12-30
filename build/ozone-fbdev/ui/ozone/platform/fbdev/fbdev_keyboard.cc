@@ -23,6 +23,7 @@
 #include "ui/events/keycodes/dom/dom_code.h"
 #include "ui/events/keycodes/dom/dom_key.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/ozone/platform/fbdev/eink_activity.h"
 #include "ui/ozone/platform/fbdev/fbdev_surface_factory.h"
 
 namespace ui {
@@ -107,6 +108,7 @@ void FbdevKeyboard::Open() {
     return;
   }
   visible_ = true;
+  eink_activity.Type();
   symbols_ = false;
   shift_ = false;
   pressed_ = -1;
@@ -309,6 +311,12 @@ bool FbdevKeyboard::HandleEvent(EventType type,
     case EventType::kTouchPressed:
     case EventType::kMousePressed:
       pressed_ = KeyAt(p);
+      // Not Enter: it often opens another page.
+      if (pressed_ >= 0 && (keys_[pressed_].action == Action::kText ||
+                            keys_[pressed_].action == Action::kSpace ||
+                            keys_[pressed_].action == Action::kBackspace)) {
+        eink_activity.Type();
+      }
       PaintKey(pressed_, true);
       break;
     case EventType::kTouchReleased:

@@ -74,7 +74,8 @@ from KOReader's own device database.
 ## Reading and performance
 
 On the Libra 2, launch from KOReader when possible to leave more RAM free.
-The low-memory profile targets 3 frames per second and 6 while scrolling.
+The low-memory profile targets 3 frames per second, 6 while scrolling and 10
+while typing.
 Other configurations target 5 and 8 respectively. The two hardware buttons
 turn 90% of a page, just like the toolbar chevrons.
 

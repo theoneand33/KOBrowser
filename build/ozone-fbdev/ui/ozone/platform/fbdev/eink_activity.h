@@ -25,7 +25,10 @@ inline bool LowMemoryProfile() {
 class EinkActivity {
  public:
   using Clock = std::chrono::steady_clock;
-  enum class State { kReading, kLoading, kScrolling, kTapping };
+  enum class State { kReading, kLoading, kTyping, kScrolling, kTapping };
+
+  // Typing only draws a line of text, so more frames cost little.
+  static constexpr int kTypingFps = 10;
 
   explicit EinkActivity(bool low_memory = LowMemoryProfile())
       : normal_fps_(low_memory ? 3 : 5), scroll_fps_(low_memory ? 6 : 8) {}
@@ -50,6 +53,13 @@ class EinkActivity {
     const auto until = now + std::chrono::milliseconds(700);
     tap_until_.store(until.time_since_epoch().count());
   }
+  // A key of the on-screen keyboard that edits text, or the keyboard opening:
+  // Viz picks up a new rate at the next swap, so the first letter needs a
+  // frame before it.
+  void Type(Clock::time_point now = Clock::now()) {
+    const auto until = now + std::chrono::milliseconds(1500);
+    type_until_.store(until.time_since_epoch().count());
+  }
   State Get(Clock::time_point now = Clock::now()) const {
     if (now.time_since_epoch().count() < tap_until_.load()) {
       return State::kTapping;
@@ -57,11 +67,17 @@ class EinkActivity {
     if (now.time_since_epoch().count() < scroll_until_.load()) {
       return State::kScrolling;
     }
+    if (now.time_since_epoch().count() < type_until_.load()) {
+      return State::kTyping;
+    }
     return loading_.load() ? State::kLoading : State::kReading;
   }
 
   int FramesPerSecond(Clock::time_point now = Clock::now()) const {
     const State state = Get(now);
+    if (state == State::kTyping) {
+      return kTypingFps;
+    }
     return state == State::kScrolling || state == State::kTapping
                ? scroll_fps_
                : normal_fps_;
@@ -73,6 +89,7 @@ class EinkActivity {
   std::atomic<bool> loading_{false};
   std::atomic<Clock::rep> scroll_until_{0};
   std::atomic<Clock::rep> tap_until_{0};
+  std::atomic<Clock::rep> type_until_{0};
 };
 
 inline EinkActivity eink_activity;
