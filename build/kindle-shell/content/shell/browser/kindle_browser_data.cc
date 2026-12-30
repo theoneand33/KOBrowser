@@ -311,6 +311,10 @@ source tree at https://source.chromium.org/chromium.</p>
 <p>E-ink screen refresh uses FBInk, copyright NiLuJe, licensed under the GNU
 General Public License version 3 or later. Source code:
 https://github.com/NiLuJe/FBInk</p>
+<h2>EasyList</h2>
+<p>The ad blocker's list is made from EasyList and EasyPrivacy, copyright The
+EasyList authors (https://easylist.to/), licensed under the Creative Commons
+Attribution-ShareAlike License version 3.0 or later.</p>
 <h2>GNU C Library</h2>
 <p>The bundled C library is licensed under the GNU Lesser General Public
 License version 2.1 or later. Source code: https://sourceware.org/glibc/</p>
@@ -426,13 +430,15 @@ void KindleBrowserData::Load() {
     settings_.mobile = d->FindBool("mobile").value_or(true);
     settings_.javascript = d->FindBool("javascript").value_or(true);
     settings_.images = d->FindBool("images").value_or(true);
+    settings_.block_ads = d->FindBool("block_ads").value_or(true);
     settings_.lite = d->FindBool("lite").value_or(settings_.lite);
     if (const auto* sites = d->FindDict("sites")) {
       for (auto [host, value] : *sites) {
         if (const auto* site = value.GetIfDict()) {
           settings_.sites[std::string(host)] = {
               site->FindBool("javascript").value_or(true),
-              site->FindBool("images").value_or(true)};
+              site->FindBool("images").value_or(true),
+              site->FindBool("block_ads").value_or(settings_.block_ads)};
         }
       }
     }
@@ -463,12 +469,14 @@ void KindleBrowserData::SaveSettings(const Settings& previous) {
   settings.Set("mobile", settings_.mobile);
   settings.Set("javascript", settings_.javascript);
   settings.Set("images", settings_.images);
+  settings.Set("block_ads", settings_.block_ads);
   settings.Set("lite", settings_.lite);
   base::DictValue sites;
   for (const auto& [host, site] : settings_.sites) {
     sites.Set(host, base::DictValue()
                         .Set("javascript", site.javascript)
-                        .Set("images", site.images));
+                        .Set("images", site.images)
+                        .Set("block_ads", site.block_ads));
   }
   settings.Set("sites", std::move(sites));
   auto save = [](base::FilePath path, std::string data) {
@@ -692,9 +700,12 @@ std::string KindleBrowserData::PageData::Html() const {
            Checkbox("js", settings.javascript, "JavaScript") +
            "<p class=\"note\">Off: faster, but many sites stop working.</p>\n" +
            Checkbox("img", settings.images, "Show images") +
+           Checkbox("ads", settings.block_ads, "Block ads and trackers") +
+           "<p class=\"note\">If a site doesn't work, open it, come back here "
+           "and turn this off for that site only.</p>\n" +
            Checkbox("lite", settings.lite, "Lite Mode") +
-           "<p class=\"note\">Load images near the screen, use local fonts and "
-           "block common third-party ads and trackers.</p>\n";
+           "<p class=\"note\">Load images near the screen and use local "
+           "fonts.</p>\n";
       if (current.SchemeIsHTTPOrHTTPS()) {
         const auto site = settings.For(current);
         h += "<h2>" + Esc(current.host()) + "</h2>\n" +
@@ -702,7 +713,10 @@ std::string KindleBrowserData::PageData::Html() const {
                       "Use separate settings for this site") +
              "<div class=\"site-options\">" +
              Checkbox("sitejs", site.javascript, "JavaScript on this site") +
-             Checkbox("siteimg", site.images, "Images on this site") + "</div>";
+             Checkbox("siteimg", site.images, "Images on this site") +
+             Checkbox("siteads", site.block_ads,
+                      "Block ads and trackers on this site") +
+             "</div>";
       }
       h += std::string("<h2>Websites</h2>\n") +
            Radio("ua", "mobile", settings.mobile,
@@ -824,6 +838,7 @@ bool KindleBrowserData::ConfigurePreferences(
   };
   update(prefs.javascript_enabled, site.javascript);
   update(prefs.images_enabled, site.images);
+  update(prefs.block_ads, site.block_ads);
   update(prefs.data_saver_enabled, settings_.lite);
   update(prefs.remote_fonts_enabled, !settings_.lite);
   update(prefs.prefers_reduced_motion, true);
@@ -869,7 +884,8 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
   const GURL target = SettingsTarget(web_contents);
   std::string del, clear, home, zoom, ua;
   bool save = false, js = false, img = false, use_current = false;
-  bool lite = false, custom = false, site_js = false, site_images = false;
+  bool ads = false, lite = false;
+  bool custom = false, site_js = false, site_images = false, site_ads = false;
   bool check = false, download = false, cancel = false, restart = false;
   for (net::QueryIterator it(url); !it.IsAtEnd(); it.Advance()) {
     const std::string_view key = it.GetKey();
@@ -890,6 +906,8 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
       js = true;
     } else if (key == "img") {
       img = true;
+    } else if (key == "ads") {
+      ads = true;
     } else if (key == "lite") {
       lite = true;
     } else if (key == "custom") {
@@ -898,6 +916,8 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
       site_js = true;
     } else if (key == "siteimg") {
       site_images = true;
+    } else if (key == "siteads") {
+      site_ads = true;
     } else if (key == "usecurrent") {
       use_current = true;
     } else if (key == "check") {
@@ -935,11 +955,12 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
     settings_.mobile = ua != "desktop";
     settings_.javascript = js;
     settings_.images = img;
+    settings_.block_ads = ads;
     settings_.lite = lite;
     if (target.SchemeIsHTTPOrHTTPS()) {
       const std::string host(target.host());
       if (custom) {
-        settings_.sites[host] = {site_js, site_images};
+        settings_.sites[host] = {site_js, site_images, site_ads};
       } else {
         settings_.sites.erase(host);
       }

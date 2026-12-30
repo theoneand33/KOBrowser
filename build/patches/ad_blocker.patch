@@ -1,0 +1,100 @@
+diff --git a/content/shell/BUILD.gn b/content/shell/BUILD.gn
+index 8b63714..fa26fe5 100644
+--- a/content/shell/BUILD.gn
++++ b/content/shell/BUILD.gn
+@@ -214,4 +214,11 @@ static_library("content_shell_lib") {
+     "browser/shell_web_contents_view_delegate.h",
+     "browser/shell_web_contents_view_delegate_creator.h",
++    "browser/ad_frame_throttle.cc",
++    "browser/ad_frame_throttle.h",
++    "common/ad_filter.cc",
++    "common/ad_filter.h",
++    "common/ad_hosts.cc",
++    "common/ad_hosts.h",
++    "common/ad_hosts_data.inc",
+     "common/main_frame_counter_test_impl.cc",
+     "common/main_frame_counter_test_impl.h",
+@@ -228,4 +235,6 @@ static_library("content_shell_lib") {
+     "gpu/shell_content_gpu_client.cc",
+     "gpu/shell_content_gpu_client.h",
++    "renderer/ad_blocker.cc",
++    "renderer/ad_blocker.h",
+     "renderer/memory_coordinator/memory_coordinator_test_impl.cc",
+     "renderer/memory_coordinator/memory_coordinator_test_impl.h",
+diff --git a/content/shell/browser/shell_content_browser_client.cc b/content/shell/browser/shell_content_browser_client.cc
+index 9949145..f97772f 100644
+--- a/content/shell/browser/shell_content_browser_client.cc
++++ b/content/shell/browser/shell_content_browser_client.cc
+@@ -64,4 +64,5 @@
+ #include "content/public/common/url_constants.h"
+ #include "content/public/test/setup_field_trials.h"
++#include "content/shell/browser/ad_frame_throttle.h"
+ #include "content/shell/browser/rust_test_service_ffi.rs.h"
+ #include "content/shell/browser/shell.h"
+@@ -678,4 +679,5 @@ void ShellContentBrowserClient::OpenURL(
+ void ShellContentBrowserClient::CreateThrottlesForNavigation(
+     NavigationThrottleRegistry& registry) {
++  AdFrameThrottle::MaybeCreateAndAdd(registry);
+   if (create_throttles_for_navigation_callback_) {
+     create_throttles_for_navigation_callback_.Run(registry);
+diff --git a/content/shell/renderer/shell_content_renderer_client.cc b/content/shell/renderer/shell_content_renderer_client.cc
+index 328f41d..4a556cd 100644
+--- a/content/shell/renderer/shell_content_renderer_client.cc
++++ b/content/shell/renderer/shell_content_renderer_client.cc
+@@ -35,4 +35,5 @@
+ #include "content/shell/common/power_monitor_test_impl.h"
+ #include "content/shell/common/shell_switches.h"
++#include "content/shell/renderer/ad_blocker.h"
+ #include "content/shell/renderer/memory_coordinator/memory_coordinator_test_impl.h"
+ #include "content/shell/renderer/shell_render_frame_observer.h"
+@@ -346,4 +347,5 @@ void ShellContentRendererClient::RenderFrameCreated(RenderFrame* render_frame) {
+   // of this method in WebTestContentRendererClient would not be needed.
+   new ShellRenderFrameObserver(render_frame);
++  new AdBlocker(render_frame);
+ }
+ 
+diff --git a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
+index 180ee8b..9c99878 100644
+--- a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
++++ b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
+@@ -74,4 +74,5 @@ bool StructTraits<blink::mojom::WebPreferencesDataView,
+   out->dns_prefetching_enabled = data.dns_prefetching_enabled();
+   out->data_saver_enabled = data.data_saver_enabled();
++  out->block_ads = data.block_ads();
+   out->battery_saver_enabled = data.battery_saver_enabled();
+   out->preloading_disabled = data.preloading_disabled();
+diff --git a/third_party/blink/public/common/web_preferences/web_preferences.h b/third_party/blink/public/common/web_preferences/web_preferences.h
+index 2d9ccfb..777fdf6 100644
+--- a/third_party/blink/public/common/web_preferences/web_preferences.h
++++ b/third_party/blink/public/common/web_preferences/web_preferences.h
+@@ -83,4 +83,6 @@ struct BLINK_COMMON_EXPORT WebPreferences {
+   // 'Save-Data: on'.
+   bool data_saver_enabled = false;
++  // Block requests to ad and tracker hosts and hide ad boxes.
++  bool block_ads = false;
+   bool battery_saver_enabled = false;
+   bool preloading_disabled = false;
+diff --git a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
+index ee4484a..fe80290 100644
+--- a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
++++ b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
+@@ -151,4 +151,8 @@ struct BLINK_COMMON_EXPORT StructTraits<blink::mojom::WebPreferencesDataView,
+   }
+ 
++  static bool block_ads(const blink::web_pref::WebPreferences& r) {
++    return r.block_ads;
++  }
++
+   static bool battery_saver_enabled(const blink::web_pref::WebPreferences& r) {
+     return r.battery_saver_enabled;
+diff --git a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
+index 505832d..f081198 100644
+--- a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
++++ b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
+@@ -149,4 +149,6 @@ struct WebPreferences {
+   // 'Save-Data: on'.
+   bool data_saver_enabled;
++  // Block requests to ad and tracker hosts and hide ad boxes.
++  bool block_ads;
+   bool battery_saver_enabled;
+   bool preloading_disabled;

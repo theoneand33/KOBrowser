@@ -6,6 +6,10 @@
 * The X that clears the address box is now at the right of the box.
 * Websites are asked to avoid see-through and blurred backgrounds
   (`prefers-reduced-transparency`). Not every site supports this.
+* A much better ad blocker. It blocks about 100,000 ad and tracker domains instead
+  of 10, now also blocks ads in frames, and closes the gaps ads leave.
+* **Block ads and trackers** is now its own setting instead of a part of Lite Mode.
+  It is on by default and can be turned off for one site.
 
 ## [0.1.11] - 2026-12-30
 

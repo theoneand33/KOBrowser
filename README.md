@@ -28,8 +28,10 @@ NickelMenu.
 * **Settings**: home page, text size (100-200%), JavaScript on/off, images
   on/off globally or per site, mobile or desktop sites, clear cookies and
   cache, clear history.
-* **Lite Mode** (optional): use local fonts, defer off-screen images and block
-  requests to common third-party advertising and tracking domains.
+* **Ad blocker**: blocks about 100,000 advertising and tracking domains from
+  EasyList and EasyPrivacy, and closes the gaps ads leave. On by default; can be
+  turned off for one site or everywhere.
+* **Lite Mode** (optional): use local fonts and defer off-screen images.
 * **Reader mode**: display the article as plain text. Select it again to return
   to the original page.
 * **On-screen keyboard**: opens for any text field (web pages and the address

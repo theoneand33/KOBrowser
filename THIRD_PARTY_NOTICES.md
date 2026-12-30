@@ -9,6 +9,7 @@ texts in `licenses/`.
 | --- | --- | --- | --- |
 | Chromium (content_shell, Blink, V8, Skia and the third-party code Chromium includes) | `bin/` | BSD 3-Clause, plus the licenses of Chromium's third-party components (MIT, BSD, Apache 2.0, LGPL, MPL and others) | https://chromium.googlesource.com/chromium/src/+/refs/tags/158.0.8127.88 |
 | FBInk (linked into `lib/libeink-kobo.so` and `lib/libeink-kindle.so`) | `lib/libeink-*.so` | GPL-3.0-or-later | https://github.com/NiLuJe/FBInk (commit bab62e96716ef978dab52048eb4d1c79a8eecfa7) |
+| EasyList and EasyPrivacy, copyright The EasyList authors (https://easylist.to/). Reduced to the rules that block whole domains, as `build/adblock/hosts.txt` | compiled into `bin/` | CC BY-SA 3.0 or later (https://creativecommons.org/licenses/by-sa/3.0/), which also applies to `hosts.txt` | https://github.com/easylist/easylist |
 | GNU C Library (the bundled `ld-linux-armhf.so.3`, `libc.so.6`, ...) | `lib/` | LGPL-2.1-or-later | Debian bullseye `glibc` 2.31-13+deb11u5, https://snapshot.debian.org/package/glibc/ |
 | Other bundled libraries (NSS/NSPR, expat, SQLite, D-Bus, X11 client libraries, zstd, lz4, xz, libgcrypt, ...) | `lib/` | Various (see `licenses/libraries/`) | Debian bullseye, snapshot 20250129T203412Z, https://snapshot.debian.org/ |
 
@@ -23,5 +24,5 @@ FBInk at the commit above plus `build/eink/` in this repository, and
 functions (`eink_init`, `eink_refresh`, `eink_wait`, `eink_device`).
 
 If you redistribute the release zips, you redistribute that GPL-3.0 library,
-so pass on the same source information. Everything else in this repository
-stays under the BSD 3-Clause license.
+so pass on the same source information. Everything else in this repository,
+except `build/adblock/hosts.txt`, stays under the BSD 3-Clause license.
