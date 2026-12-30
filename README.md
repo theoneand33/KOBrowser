@@ -22,7 +22,7 @@ NickelMenu.
   [FBInk](https://github.com/NiLuJe/FBInk), one at a time, with a
   clean-up refresh when the screen settles.
 * **Toolbar**: back, forward, address/search box, page up and down,
-  reload, menu, exit.
+  reload (stop while a page loads), menu, exit.
 * **Menu**: browser settings, bookmarks, bookmark this page, history, about,
   legal.
 * **Settings**: home page, text size (100-200%), JavaScript on/off, images
