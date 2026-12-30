@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-30
+
 ### E-ink
 * Less ghosting and blurred text when scrolling and turning pages (#2). Pages
   are drawn with the REAGL waveform again, as in 0.1.0, instead of a faster black
