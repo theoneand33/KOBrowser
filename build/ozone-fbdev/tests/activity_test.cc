@@ -17,15 +17,12 @@ int main() {
   assert(small.FramesPerSecond(start + 333ms) == 6);
   assert(small.FramesPerSecond(start + 350ms) == 3);
   assert(activity.Get(start) == State::kReading);
-  assert(activity.PageWaveform(start) == 5);
   activity.SetLoading(true);
   assert(activity.Get(start) == State::kLoading);
   assert(activity.FramesPerSecond(start) == 5);
-  assert(activity.PageWaveform(start) == 4);
   activity.Scroll(start);
   assert(activity.Get(start + 200ms) == State::kScrolling);
   assert(activity.FramesPerSecond(start + 200ms) == 8);
-  assert(activity.PageWaveform(start + 200ms) == 1);
   activity.Scroll(start + 250ms);
   assert(activity.Get(start + 500ms) == State::kScrolling);
   assert(activity.Get(start + 600ms) == State::kLoading);
@@ -38,7 +35,16 @@ int main() {
   activity.Tap(start + 1000ms);
   assert(activity.Get(start + 1000ms) == State::kTapping);
   assert(activity.Get(start + 1667ms) == State::kTapping);
-  assert(activity.PageWaveform(start + 1667ms) == 1);
   assert(activity.FramesPerSecond(start + 1667ms) == 8);
   assert(activity.Get(start + 1700ms) == State::kLoading);
+  // A finger that moves a little on a button still gets the fast answer.
+  activity.SetLoading(false);
+  activity.Tap(start + 2000ms);
+  activity.Scroll(start + 2000ms);
+  assert(activity.Get(start + 2000ms) == State::kTapping);
+  // Turning the page with a toolbar button is a scroll, not a tap: the page
+  // must not be drawn with the fast waveform, even if its frame comes late.
+  activity.TurnPage(start + 2000ms);
+  assert(activity.Get(start + 2000ms) == State::kScrolling);
+  assert(activity.Get(start + 2400ms) == State::kReading);
 }

@@ -157,7 +157,7 @@ sh build/eink/build.sh ~/chromium-kindle/FBInk ~/chromium-kindle/src build/eink/
 Two GitHub Actions workflows live in `.github/workflows/`:
 
 * **`ci.yml`** runs on every push and pull request, in a few minutes:
-  * tests frame pacing, waveform selection and grayscale damage. Runs the
+  * tests frame pacing, refresh priority and grayscale damage. Runs the
     launcher and reader tests with Bun and headless Chrome.
   * builds libeink for Kobo and Kindle from FBInk source with a standard ARM
     cross-compiler, and checks its exported functions;

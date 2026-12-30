@@ -51,11 +51,15 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
     and prevents a key press from replacing the completion marker of a page
     update. Pending changes merge by refresh mode. Fast updates (keys, taps on the
     toolbar and menu) go first, but alternate with any others that wait.
-  * The worker picks DU during scrolling, GL16 during loading and REAGL
-    (GL16 where unavailable) for reading when it submits the update.
+  * Page content uses REAGL (GL16 where unavailable), also while scrolling. DU
+    is faster but only reaches black and white: the old page would stay visible
+    wherever the new one is gray.
   * Once the screen has been still for 500 ms (750 ms on low memory), the area that changed gets one
-    high-quality GC16 refresh, which removes leftover ghosting.
-  * Keyboard keys, toolbar buttons and the menu use the fast DU waveform.
+    high-quality GC16 refresh. The panel skips pixels whose value stays the same,
+    so this can't remove every ghost. After six screens' worth of changes (a scroll
+    counts once, however many frames it drew), that refresh covers the whole screen and flashes, which does.
+  * Keyboard keys, toolbar buttons and the menu use the fast DU waveform, as does
+    anything else drawn within 700 ms of a tap on them, except a page turn.
 * **Input** (`ozone_platform_fbdev.cc`). Chromium's own evdev code reads the
   touchscreen; the platform lists `/dev/input/event*` itself (Chromium's
   scanner relies on `fnmatch`, which the Kindle's locale breaks), maps touch

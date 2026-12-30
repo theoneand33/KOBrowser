@@ -12,7 +12,7 @@ namespace ui {
 
 // E-ink waveform choice (values match libeink's eink_refresh modes).
 enum class RefreshMode {
-  kAuto = 0,   // the page waveform, picked from what the browser is doing
+  kAuto = 0,   // the page waveform (REAGL unless FBDEV_WAVEFORM is set)
   kFast = 1,   // black & white, fast (DU): typing, taps
   kFull = 2,   // full quality (GC16)
   kFlash = 3,  // full quality with a flash, clears ghosting

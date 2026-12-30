@@ -19,8 +19,8 @@ NickelMenu.
 * **Modern web**: current Chromium, so sites that need a modern browser work.
 * **Draws directly to the e-ink framebuffer**: no X server, no Amazon or
   Kobo browser underneath. Screen updates go through
-  [FBInk](https://github.com/NiLuJe/FBInk), one at a time. The waveform changes
-  during loading and scrolling, with a clean-up refresh when the screen settles.
+  [FBInk](https://github.com/NiLuJe/FBInk), one at a time, with a
+  clean-up refresh when the screen settles.
 * **Toolbar**: back, forward, address/search box, page up and down,
   reload, menu, exit.
 * **Menu**: browser settings, bookmarks, bookmark this page, history, about,

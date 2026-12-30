@@ -57,10 +57,11 @@ from KOReader's own device database.
 | --- | --- | --- |
 | `FBDEV_TOUCH_SWAP_XY` | auto | `1`/`0`: swap the touch axes. Auto: on Kobo, from FBInk's device data and the screen's rotation at startup; otherwise swap when the panel's orientation differs from the screen's. |
 | `FBDEV_TOUCH_MIRROR_X`, `FBDEV_TOUCH_MIRROR_Y` | auto | `1`/`0`: mirror the touch axis. Auto: on Kobo, as above; otherwise off. |
-| `FBDEV_WAVEFORM` | `adaptive` | DU while scrolling, GL16 while loading, REAGL for reading. Override with `reagl`, `gl16`, `du` or `auto` (controller choice). |
+| `FBDEV_WAVEFORM` | `reagl` | The waveform for page content: `reagl` (GL16 where unavailable), `gl16`, `du` (fastest, but leaves ghosts of the previous page) or `auto` (controller choice). |
 | `KOBROWSER_LOW_MEMORY` | auto | `1` enables the low-memory profile, `0` disables it. Automatic on Kobos reporting up to 512 MiB of RAM. |
 | `FBDEV_PAGE_KEYS` | `normal` on Kobo | `reverse` swaps the two portrait page buttons, `off` disables them. |
 | `FBDEV_SETTLE_MS` | `750` on low memory, otherwise `500` | after the screen has been still this long, refresh the changed area in full quality; `0` turns it off |
+| `FBDEV_FLASH_SCREENS` | `6` | clear ghosting with a full-screen flash after this many screens' worth of changes (a scroll counts once), once the screen is still; lower flashes more often, `0` never. Needs `FBDEV_SETTLE_MS` above 0. |
 | `FBDEV_GRAB_TOUCH` | `1` | `0`: don't take the touchscreen exclusively (testing only: the UI underneath also gets taps) |
 | `FBDEV_DEBUG_INPUT` | unset | `1`: log every touch event to the log |
 | `FBDEV_BAR` | unset | `1`: a minimal bar drawn by the platform layer (Close page / Keyboard / Exit), for builds without the toolbar |
@@ -117,8 +118,8 @@ an issue with the log and the output of `cat /proc/bus/input/devices`.
 **Taps land in the wrong place.** Set `FBDEV_TOUCH_SWAP_XY`,
 `FBDEV_TOUCH_MIRROR_X` and `FBDEV_TOUCH_MIRROR_Y`.
 
-**Ghosting or smearing.** Try `FBDEV_WAVEFORM=gl16`; for more speed and more
-ghosting, `du`.
+**Ghosting or smearing.** Lower `FBDEV_FLASH_SCREENS`, for example to `2`, or try
+`FBDEV_WAVEFORM=gl16`. For more speed and more ghosting, `FBDEV_WAVEFORM=du`.
 
 **The browser closes right after starting.** Usually memory: close other apps
 (and on a Kobo started from NickelMenu, Nickel's 110 MB stay in use). The log
