@@ -23,8 +23,8 @@ NickelMenu.
   clean-up refresh when the screen settles.
 * **Toolbar**: back, forward, address/search box, page up and down,
   reload (stop while a page loads), menu, exit.
-* **Menu**: browser settings, bookmarks, bookmark this page, history, check for
-  updates, about, legal.
+* **Menu**: go home, browser settings, bookmarks, bookmark this page, history,
+  check for updates, about, legal.
 * **Settings**: home page, text size (100-200%), JavaScript on/off, images
   on/off globally or per site, mobile or desktop sites, clear cookies and
   cache, clear history.
