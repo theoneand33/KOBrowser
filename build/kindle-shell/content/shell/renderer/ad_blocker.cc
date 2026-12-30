@@ -100,7 +100,7 @@ void AdBlocker::DidCreateNewDocument() {
 void AdBlocker::DidCreateDocumentElement() {
   if (render_frame()->GetBlinkPreferences().block_ads) {
     render_frame()->GetWebFrame()->GetDocument().InsertStyleSheet(
-        blink::WebString::FromUTF8(kHideAdBoxes), nullptr,
+        blink::WebString::FromUtf8(kHideAdBoxes), nullptr,
         blink::WebCssOrigin::kUser);
   }
 }
