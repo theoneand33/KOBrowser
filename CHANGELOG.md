@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-31
+
 ### Browser
 * The X that clears the address box is now at the right of the box.
 * Websites are asked to avoid see-through and blurred backgrounds
