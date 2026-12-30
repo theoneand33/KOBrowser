@@ -23,7 +23,8 @@ continue from the previous one's build state.
    * KOReader → Tools → KOBrowser on both;
    * NickelMenu on a Kobo, the Apps tab or KUAL on a Kindle;
    * typing in the address box and in a page, and clearing the box with its X;
-   * the menu pages (settings, bookmarks, history);
+   * the menu pages (settings, bookmarks, history), also when the browser starts
+     on Wi-Fi without internet, and stopping a page that is loading;
    * exit returning to where you started.
 3. Tag the commit and push the tag:
 

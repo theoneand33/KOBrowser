@@ -83,7 +83,7 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
 `build/kindle-shell/` replaces content_shell's own window layout
 (`shell_platform_delegate_views.cc`) with a toolbar laid out like the
 Kindle's built-in browser: back, forward, address box, page up and
-down, reload, menu, exit. The
+down, reload (stop while a page loads), menu, exit. The
 icons are drawn with Skia, so no icon font is needed. The menu is an opaque,
 high-contrast popup; Chromium's own Views menus are translucent and shadowed,
 which e-ink renders badly.
