@@ -49,6 +49,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/vsync_provider.h"
 #include "ui/ozone/platform/fbdev/eink_activity.h"
+#include "ui/ozone/platform/fbdev/fbdev_ghosting.h"
 #include "ui/ozone/platform/fbdev/fbdev_grayscale.h"
 #include "ui/ozone/platform/fbdev/fbdev_refresh_queue.h"
 #include "ui/ozone/public/surface_ozone_canvas.h"
@@ -247,22 +248,19 @@ class Framebuffer {
     return repaired;
   }
 
-  // Choose at submission, so an old loading or scrolling frame never
-  // leaves a separate update queued after the interaction has ended.
+  // Not DU by default, not even while scrolling: DU only reaches black and white,
+  // so the old page stays visible wherever the new one is gray (text edges,
+  // images).
   static int PageWaveform() {
     static const int mode = [] {
       const char* env = getenv("FBDEV_WAVEFORM");
-      const std::string_view w = env ? env : "adaptive";
-      if (w == "adaptive") return -1;
+      const std::string_view w = env ? env : "reagl";
       if (w == "auto") return 0;
       if (w == "du") return 1;
       if (w == "gl16") return 4;
-      return 5;
+      return 5;  // reagl
     }();
-    if (mode >= 0) {
-      return mode;
-    }
-    return eink_activity.PageWaveform();
+    return mode;
   }
 
   // Only the refresh sequence calls FBInk. eink_wait uses LAST_MARKER,
@@ -316,6 +314,15 @@ class Framebuffer {
     }
   }
 
+  // Only used on |refresh_runner_|.
+  Ghosting& ghosting() {
+    static Ghosting ghosting(size().Area64(), [] {
+      const char* env = getenv("FBDEV_FLASH_SCREENS");
+      return env ? atoi(env) : 6;
+    }());
+    return ghosting;
+  }
+
   void Settle() {
     {
       base::AutoLock lock(lock_);
@@ -324,7 +331,14 @@ class Framebuffer {
       }
     }
     settle_rect_.Union(RestoreScreen());
-    UpdatePanel(settle_rect_, RefreshMode::kFull);
+    // Once per burst: a long drag draws many frames but leaves one page.
+    ghosting().Add(settle_rect_.size().Area64());
+    if (ghosting().NeedsFlash()) {
+      UpdatePanel(gfx::Rect(size()), RefreshMode::kFlash);
+      ghosting().Flashed();
+    } else {
+      UpdatePanel(settle_rect_, RefreshMode::kFull);
+    }
     settle_rect_ = gfx::Rect();
   }
 

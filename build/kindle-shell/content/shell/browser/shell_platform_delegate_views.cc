@@ -233,6 +233,9 @@ class TapButton : public views::Button {
     // kGestureLongTap. On e-ink people hold until they see the button react.
     if (event->type() == ui::EventType::kGestureLongTap &&
         GetState() == STATE_PRESSED) {
+      // Release first, as for a short tap: releasing reports a tap, which must
+      // not follow the page turn that a page button reports.
+      SetState(STATE_NORMAL);
       NotifyClick(*event);
       event->SetHandled();
       return;
@@ -751,7 +754,7 @@ class ShellView : public views::BoxLayoutView,
   }
 
   void TurnPage(bool forward) {
-    ui::eink_activity.Scroll();
+    ui::eink_activity.TurnPage();
     RunReadingScript(std::u16string(kTurnPage) + (forward ? u"(1)" : u"(-1)"));
   }
 

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### E-ink
+* Less ghosting and blurred text when scrolling and turning pages (#2). Pages
+  are drawn with the REAGL waveform again, as in 0.1.0, instead of a faster black
+  and white one while scrolling. Each update takes slightly longer.
+* The screen flashes once in a while, when it is still, to clear what ghosting is
+  left. `FBDEV_FLASH_SCREENS` sets how often; `0` turns it off.
+
 ## [0.1.9] - 2026-12-30
 
 ### Speed and memory

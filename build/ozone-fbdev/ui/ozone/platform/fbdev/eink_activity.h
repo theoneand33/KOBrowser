@@ -36,6 +36,13 @@ class EinkActivity {
     const auto until = now + std::chrono::milliseconds(350);
     scroll_until_.store(until.time_since_epoch().count());
   }
+  // A button turned the page. The next frames show the new page, not the answer
+  // to the tap: the fast waveform would leave the old page behind wherever the
+  // new one is gray.
+  void TurnPage(Clock::time_point now = Clock::now()) {
+    tap_until_.store(0);
+    Scroll(now);
+  }
   // A toolbar button or menu changed in answer to a finger.
   void Tap(Clock::time_point now = Clock::now()) {
     // The change is drawn up to two frames later: one to reach the next frame,
@@ -51,20 +58,6 @@ class EinkActivity {
       return State::kScrolling;
     }
     return loading_.load() ? State::kLoading : State::kReading;
-  }
-
-  // Values match the stable libeink interface.
-  int PageWaveform(Clock::time_point now = Clock::now()) const {
-    switch (Get(now)) {
-      case State::kTapping:
-      case State::kScrolling:
-        return 1;  // DU
-      case State::kLoading:
-        return 4;  // GL16
-      case State::kReading:
-        return 5;  // REAGL
-    }
-    return 0;
   }
 
   int FramesPerSecond(Clock::time_point now = Clock::now()) const {
