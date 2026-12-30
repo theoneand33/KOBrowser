@@ -12,6 +12,9 @@
   connection is lost. The pages in the menu, such as Browser settings, open even
   while another page is still waiting for the network.
 * The reload button stops the page while it is loading.
+* Updates without a computer: **Check for updates** in the menu finds, downloads
+  and installs new releases. Bookmarks, settings and logins are kept. This version
+  itself still has to be installed over USB.
 
 ## [0.1.10] - 2026-12-30
 

@@ -34,6 +34,7 @@ fi
 LOG=$TMP/kobrowser.log
 NICKEL_HELPERS="sickel hindenburg fickel strickel fontickel adobehost foxitpdf iink fmon nanoclock.lua"
 PIDFILE=$TMP/kobrowser.pid
+UPDATE=$DIR/update   # prepared by the browser: app_updater.h
 PROFILE=${KOBROWSER_PROFILE:-${PROFILE_DEFAULT:-$DIR/profile}}
 # On Kobo /tmp is RAM and empty after a restart: big web apps would download
 # and compile all their scripts again. The Kindle's profile partition is small.
@@ -73,6 +74,39 @@ fonts_conf() {
         echo '<match target="pattern"><test qual="all" name="family" compare="not_eq"><string>sans-serif</string></test><test qual="all" name="family" compare="not_eq"><string>serif</string></test><test qual="all" name="family" compare="not_eq"><string>monospace</string></test><edit name="family" mode="append_last"><string>sans-serif</string></edit></match>'
         echo "<cachedir>$TMP/kobrowser.fccache</cachedir></fontconfig>"
     } > "$conf.tmp" && mv "$conf.tmp" "$conf"
+}
+
+# --- updates ---------------------------------------------------------------
+replace() {  # <new> <installed>
+    rm -rf "$2" && cp -r "$1" "$2"
+}
+
+# Installs the update the browser unpacked, while nothing uses the files.
+# It copies, and keeps the unpacked release until every copy is on the drive:
+# after an interruption (say, an empty battery) the next start does it all
+# again. FAT has no journal, so moving the files could lose them.
+# The launchers (NickelMenu, KUAL, documents/) stay as they are, since they may
+# hold the user's own settings.
+install_update() {
+    new=$UPDATE/new
+    [ "$DEVICE" = kobo ] && new=$new/.adds
+    for f in "$new"/kobrowser/*; do
+        [ "${f##*/}" = run.sh ] && continue
+        replace "$f" "$DIR/${f##*/}" || return 1
+    done
+    if [ -d "$KO_DIR/plugins" ]; then
+        plugin=plugins/kobrowser.koplugin
+        replace "$new/koreader/$plugin" "$KO_DIR/$plugin" || return 1
+    fi
+    # Last, and only if it changed: without run.sh nothing can repeat this.
+    if ! cmp -s "$new/kobrowser/run.sh" "$DIR/run.sh"; then
+        cp "$new/kobrowser/run.sh" "$DIR/run.sh.new" && sync &&
+            mv -f "$DIR/run.sh.new" "$DIR/run.sh" || return 1
+    fi
+    sync
+    rm -f "$UPDATE/ready" "$TMP/kobrowser.fonts.conf" || return 1
+    sync
+    rm -rf "$UPDATE"
 }
 
 # --- system UI handover for `launch` (no KOReader involved) ---------------
@@ -143,7 +177,6 @@ run_browser() {
     # No URL: the home page from the browser's settings (menu > Browser settings).
     [ -n "$url" ] || url=$(cat "$PROFILE/kindle/home.txt" 2>/dev/null)
     [ -n "$url" ] || url=$URL_DEFAULT
-    : > "$LOG"
     mkdir -p "$PROFILE" "$CACHE"
     fonts_conf
     # MemTotal excludes the kernel's reserved pages. Only auto-select on Kobo.
@@ -164,6 +197,8 @@ run_browser() {
     if [ "$DEVICE" = kobo ]; then
         export FBDEV_PAGE_KEYS=${FBDEV_PAGE_KEYS:-normal}
     fi
+    KOBROWSER_DIR=$DIR KOBROWSER_DEVICE=$DEVICE KOBROWSER_VERSION=$(cat "$DIR/VERSION" 2>/dev/null)
+    export KOBROWSER_DIR KOBROWSER_DEVICE KOBROWSER_VERSION
     log "low_memory=$KOBROWSER_LOW_MEMORY"
     cache_bytes=33554432
     case $(stat -f -c %T "$CACHE" 2>/dev/null) in
@@ -238,7 +273,10 @@ run_browser() {
 case "${1:-}" in
     run|launch)
         # A second launch must not overwrite the original screen or PID list.
-        if browser_pid >/dev/null; then log "already running"; exit 1; fi
+        # (After an update this script runs again, as the same process.)
+        p=$(browser_pid)
+        if [ -n "$p" ] && [ "$p" != $$ ]; then log "already running"; exit 1; fi
+        echo $$ > "$PIDFILE"   # until the browser has a process of its own
         mode=$1
         shift
         bpid=
@@ -246,8 +284,24 @@ case "${1:-}" in
         trap restore_reader EXIT
         # Finish recording each suspended process before handling a signal.
         trap 'interrupted=1' HUP INT TERM
+        : > "$LOG"
+        if [ -e "$UPDATE/ready" ]; then
+            log "installing an update"
+            # Don't start a half-replaced browser: the next start tries again.
+            install_update 2>> "$LOG" || { log "the update failed"; exit 1; }
+            [ "$interrupted" = 0 ] || exit 143
+            exec sh "$DIR/run.sh" "$mode" "$@"
+        fi
+        rm -rf "$UPDATE"   # an unfinished download
         [ "$mode" = launch ] && take_screen
         run_browser "$@"
+        if [ -e "$UPDATE/restart" ]; then
+            # KOReader stays frozen: the new run.sh wakes it when it is done.
+            rm -f "$UPDATE/restart"
+            echo $$ > "$PIDFILE"
+            [ "$mode" = launch ] && give_back_screen
+            exec sh "$DIR/run.sh" "$mode" "$@"
+        fi
         ;;
     stop)
         p=$(browser_pid) && kill "$p" && echo stopping || echo "not running" ;;
