@@ -827,6 +827,7 @@ bool KindleBrowserData::ConfigurePreferences(
   update(prefs.data_saver_enabled, settings_.lite);
   update(prefs.remote_fonts_enabled, !settings_.lite);
   update(prefs.prefers_reduced_motion, true);
+  update(prefs.prefers_reduced_transparency, true);
   update(prefs.animation_policy, Animation::kImageAnimationPolicyNoAnimation);
   update(prefs.lazy_load_enabled, true);
   update(prefs.output_device_update_ability_type, Update::kSlowType);

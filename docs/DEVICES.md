@@ -84,10 +84,10 @@ release caches. Below 32 MiB it requests more aggressive cleanup and shows
 a warning. Close the page or disable images if the warning persists.
 Pressure changes and available KiB appear in the browser log.
 
-Keyboard highlights go straight to the display. The browser requests reduced
-motion, suppresses CSS animations and transitions, displays still images and
-keeps the cursor steady. Sites that depend on animation events may behave
-differently.
+Keyboard highlights go straight to the display. The browser asks sites for
+reduced motion and transparency, suppresses CSS animations and transitions,
+displays still images and keeps the cursor steady. Sites that depend on
+animation events may behave differently.
 
 **Lite Mode** defaults to on with the low-memory profile. Saved preferences
 take precedence. Enable it in **Browser settings** to use local

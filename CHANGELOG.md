@@ -4,6 +4,8 @@
 
 ### Browser
 * The X that clears the address box is now at the right of the box.
+* Websites are asked to avoid see-through and blurred backgrounds
+  (`prefers-reduced-transparency`). Not every site supports this.
 
 ## [0.1.11] - 2026-12-30
 
