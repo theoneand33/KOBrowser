@@ -74,7 +74,9 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
 * **On-screen keyboard** (`fbdev_keyboard.cc`). It appears when a text field
   gets focus (Chromium's input method reports the text input type). It is
   drawn with Skia straight into the framebuffer, below the shrunk browser
-  window. Window frames are clipped so they can't paint over it. Typing goes
+  window. Window frames are clipped so they can't paint over it. Opening it
+  flashes its area once, or a ghost of the page would stay visible in the gray
+  between the keys. Typing goes
   to the focused field through Chromium's input method API; Backspace and
   Enter are sent as key events.
 

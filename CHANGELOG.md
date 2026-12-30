@@ -5,6 +5,8 @@
 ### Browser
 * The on-screen keyboard has a number row above the letters. It is a quarter
   taller, so the letter keys keep their size.
+* The website no longer shows through between the keys. The keyboard area flashes
+  once when the keyboard opens, to clear what was there.
 * An X at the left of the address box clears it and opens the keyboard.
 * Fixed the browser seeming frozen when a page can't load because the internet
   connection is lost. The pages in the menu, such as Browser settings, open even
