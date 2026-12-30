@@ -5,6 +5,7 @@
 ### Browser
 * The on-screen keyboard has a number row above the letters. It is a quarter
   taller, so the letter keys keep their size.
+* An X at the left of the address box clears it and opens the keyboard.
 
 ## [0.1.10] - 2026-12-30
 

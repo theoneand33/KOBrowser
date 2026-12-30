@@ -87,7 +87,7 @@ Restart KOReader once so it loads the plugin.
   * Kindle without KOReader: **KOBrowser** in the KPP Mods Apps tab or
     the library, or KUAL → **KOBrowser**.
 * **Type an address**: tap the address box and type a web address, or words
-  to search.
+  to search. The X at the left of the box clears it.
 * **Turn pages**: tap the up or down chevron to move by 90% of a screen.
 * **Site settings**: open a site, choose **Menu → Browser settings**, check
   **Use separate settings for this site**, choose JavaScript and images, then
