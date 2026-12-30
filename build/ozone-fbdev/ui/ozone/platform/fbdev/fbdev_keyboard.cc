@@ -120,7 +120,9 @@ void FbdevKeyboard::Open() {
   if (reserve_) {
     reserve_.Run(height);
   }
-  Draw();
+  // Without a flash, a ghost of the page stays visible in the gray between the
+  // keys. Later redraws only replace the keyboard itself.
+  Draw(RefreshMode::kFlash);
 }
 
 void FbdevKeyboard::Close() {
@@ -260,7 +262,7 @@ void FbdevKeyboard::DrawKey(SkCanvas* canvas, const Key& key, bool pressed) {
       paint);
 }
 
-void FbdevKeyboard::Draw() {
+void FbdevKeyboard::Draw(RefreshMode mode) {
   SkCanvas canvas(bitmap_);
   canvas.clear(kBackground);
   for (const Key& key : keys_) {
@@ -269,7 +271,7 @@ void FbdevKeyboard::Draw() {
   SkPixmap pixmap;
   if (bitmap_.peekPixels(&pixmap)) {
     FramebufferPaint(pixmap, gfx::Rect(bounds_.size()), bounds_.origin());
-    FramebufferRefresh(bounds_, RefreshMode::kAuto);
+    FramebufferRefresh(bounds_, mode);
   }
 }
 
@@ -370,7 +372,7 @@ void FbdevKeyboard::Activate(const Key& key) {
       }
       if (shift_) {
         shift_ = false;
-        Draw();
+        Draw(RefreshMode::kAuto);
       }
       break;
     }
@@ -382,14 +384,14 @@ void FbdevKeyboard::Activate(const Key& key) {
       break;
     case Action::kShift:
       shift_ = !shift_;
-      Draw();
+      Draw(RefreshMode::kAuto);
       break;
     case Action::kSymbols:
     case Action::kLetters:
       symbols_ = key.action == Action::kSymbols;
       shift_ = false;
       Layout();
-      Draw();
+      Draw(RefreshMode::kAuto);
       break;
     case Action::kHide:
       Close();

@@ -80,7 +80,9 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
 * **On-screen keyboard** (`fbdev_keyboard.cc`). It appears when a text field
   gets focus (Chromium's input method reports the text input type). It is
   drawn with Skia straight into the framebuffer, below the shrunk browser
-  window. Window frames are clipped so they can't paint over it. Typing goes
+  window. Window frames are clipped so they can't paint over it. Opening it
+  flashes its area once, or a ghost of the page would stay visible in the gray
+  between the keys. Typing goes
   to the focused field through Chromium's input method API; Backspace and
   Enter are sent as key events.
 
@@ -95,7 +97,7 @@ high-contrast popup; Chromium's own Views menus are translucent and shadowed,
 which e-ink renders badly.
 
 `kindle_browser_data.cc` keeps bookmarks, history and settings as JSON in the
-profile. Their pages (bookmarks, history, settings, about, legal) are plain
+profile. Their pages (bookmarks, history, settings, updates, about, legal) are plain
 HTML files that work without JavaScript, because JavaScript can be switched
 off in the settings. They act through links and forms: a URL such as
 `bookmarks.html?del=3` runs the command when it loads, then the page is shown
@@ -123,6 +125,28 @@ Settings take effect as follows:
   fonts. The Chromium patch checks data saver in the speculative scanner,
   lazy image loader and frame request filter.
 * **Mobile sites**: an Android-style user agent applied per navigation.
+
+## Updates
+
+**Check for updates** works in two halves, because the files of a running
+browser can't be replaced:
+
+* **The browser** (`app_updater.cc`) reads `SHA256SUMS` of the latest GitHub
+  release, whose file names carry the version (`release.h`). It downloads the
+  zip for the device to `update/` in its own folder, checks it against that
+  hash, unpacks it to `update/new/` and writes `update/ready` last. It only
+  contacts GitHub when the user opens the page or taps a button on it.
+* **`run.sh`** (`install_update`) copies the new files into place before it starts
+  the browser, then runs the new `run.sh`. The unpacked release stays until
+  every copy is on the drive, so an interrupted or failed installation is
+  repeated at the next start; until it succeeds the browser doesn't start. An
+  unfinished download is deleted. **Restart
+  now** leaves `update/restart`, so `run.sh` starts again when the browser exits.
+
+HTTPS vouches for the source. The hash comes from the same release, so it only
+catches damaged downloads, and the build attestation is not checked. The
+launchers (NickelMenu entry, KUAL extension, Kindle shortcut) are not updated,
+since they are where users put settings for `run.sh`.
 
 ## Other patches
 

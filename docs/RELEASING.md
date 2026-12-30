@@ -25,7 +25,10 @@ continue from the previous one's build state.
    * typing in the address box and in a page, and clearing the box with its X;
    * the menu pages (settings, bookmarks, history), also when the browser starts
      on Wi-Fi without internet, and stopping a page that is loading;
-   * exit returning to where you started.
+   * exit returning to where you started;
+   * `Check for updates`: with an older number in the installed `VERSION` file,
+     download and install the latest release, from KOReader and from the other
+     launchers. This replaces the test build.
 3. Tag the commit and push the tag:
 
    ```sh
@@ -44,6 +47,10 @@ If a release for the tag already exists (e.g. created on the website), the
 workflow replaces its files and notes and publishes it.
 
 Each zip is about 95 MB, well under GitHub's 2 GB limit per release file.
+
+Installed browsers update themselves from the release marked **latest**. They rely
+on the names and layout of the zips and on `SHA256SUMS`: keep them the same, or
+older versions can no longer update.
 
 Local builds (`build/build.sh`, see [BUILDING.md](BUILDING.md)) are for
 development; their zips are not for publishing.

@@ -30,10 +30,16 @@ The toolbar, like the Kindle's own browser: Back, Forward, the address box
 the menu and X (exit).
 Menu: Browser settings (home page, text size, JavaScript, images,
 mobile/desktop websites, clear cookies and history), Bookmarks,
-Bookmark this page, History, About this browser, Legal.
+Bookmark this page, History, Check for updates, About this browser, Legal.
 A tap outside the menu closes it.
 The keyboard opens when you tap a text box; its Hide key closes it.
 A link that opens a new window covers the page; Back returns to it.
+
+Update
+------
+Menu -> Check for updates -> Download -> Restart now. Needs Wi-Fi and 300 MB of
+free storage; bookmarks, settings and logins are kept. Restart KOReader
+afterwards to load the new plugin.
 
 Troubleshooting
 ---------------

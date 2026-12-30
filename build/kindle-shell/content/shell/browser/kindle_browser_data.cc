@@ -5,6 +5,7 @@
 #include "content/shell/browser/kindle_browser_data.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 #include "base/files/file_util.h"
@@ -29,11 +30,13 @@
 #include "content/public/browser/host_zoom_map.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
+#include "content/public/browser/storage_partition.h"
 #include "content/public/browser/web_contents.h"
 #include "content/shell/browser/shell.h"
 #include "content/shell/browser/shell_content_browser_client.h"
 #include "net/base/filename_util.h"
 #include "net/base/url_util.h"
+#include "services/network/public/cpp/shared_url_loader_factory.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "third_party/blink/public/mojom/v8_cache_options.mojom.h"
@@ -55,6 +58,8 @@ const char* PageName(KindleBrowserData::Page page) {
       return "history";
     case KindleBrowserData::Page::kSettings:
       return "settings";
+    case KindleBrowserData::Page::kUpdates:
+      return "updates";
     case KindleBrowserData::Page::kAbout:
       return "about";
     case KindleBrowserData::Page::kLegal:
@@ -230,6 +235,58 @@ std::string Checkbox(const char* name, bool checked, const std::string& label) {
          "</label>\n";
 }
 
+std::string Button(const char* href, const char* label) {
+  return std::string("<p><a class=\"btn\" href=\"") + href + "\">" + label +
+         "</a></p>\n";
+}
+
+std::string UpdateHtml(const AppUpdater::Status& status) {
+  using State = AppUpdater::State;
+  std::string h = "<p>Installed version: " + Esc(status.installed) + "</p>\n";
+  if (!status.error.empty()) {
+    h += "<div class=\"msg\">" + Esc(status.error) + "</div>\n";
+  }
+  const std::string latest = "<b>KOBrowser " + Esc(status.latest) + "</b>";
+  switch (status.state) {
+    case State::kIdle:
+      h += Button("updates.html?check=1", "Check again");
+      break;
+    case State::kChecking:
+      h += "<p>Checking for a new version…</p>\n" +
+           Button("updates.html?cancel=1", "Cancel");
+      break;
+    case State::kUpToDate:
+      h += "<p>You have the latest version.</p>\n" +
+           Button("updates.html?check=1", "Check again");
+      break;
+    case State::kAvailable:
+      h += "<p>" + latest + " is available.</p>\n" +
+           Button("updates.html?download=1", "<b>Download</b>") +
+           "<p class=\"note\">About 95 MB. Bookmarks, settings and logins are "
+           "kept.</p>\n";
+      break;
+    case State::kDownloading:
+      h += "<p>Downloading " + latest + ": " +
+           base::NumberToString(status.percent) + "%</p>\n" +
+           Button("updates.html?cancel=1", "Cancel") +
+           "<p class=\"note\">You can go on browsing. Exiting stops the "
+           "download.</p>\n";
+      break;
+    case State::kUnpacking:
+      h += "<p>Checking and unpacking " + latest +
+           "…</p>\n<p class=\"note\">This can take a few minutes. "
+           "Exiting discards the download.</p>\n";
+      break;
+    case State::kReady:
+      h += "<p>" + latest + " is ready to install.</p>\n" +
+           Button("updates.html?restart=1", "<b>Restart now</b>") +
+           "<p class=\"note\">Or keep browsing: it is installed the next time "
+           "you start KOBrowser. That start takes longer.</p>\n";
+      break;
+  }
+  return h;
+}
+
 constexpr char kAboutText[] = R"(
 <p>A real web browser for e-readers: the Chromium web engine (Blink and
 V8), drawing straight to the e-ink screen. It runs on jailbroken Kindles and
@@ -275,17 +332,30 @@ KindleBrowserData* KindleBrowserData::Get() {
 KindleBrowserData::KindleBrowserData() = default;
 KindleBrowserData::~KindleBrowserData() = default;
 
-void KindleBrowserData::Init(BrowserContext* context) {
+void KindleBrowserData::Init(BrowserContext* context,
+                             base::RepeatingClosure exit) {
   if (context_) {
     return;
   }
   context_ = context;
+  exit_ = std::move(exit);
   dir_ = context->GetPath().AppendASCII("kindle");
   io_runner_ = base::ThreadPool::CreateSequencedTaskRunner(
       {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
        base::TaskShutdownBehavior::BLOCK_SHUTDOWN});
   Load();
   ApplyZoom();
+  const char* app_dir = std::getenv("KOBROWSER_DIR");
+  const char* device = std::getenv("KOBROWSER_DEVICE");
+  const char* version = std::getenv("KOBROWSER_VERSION");
+  if (app_dir && device && version) {
+    updater_ = std::make_unique<AppUpdater>(
+        base::FilePath(app_dir), device, version,
+        context_->GetDefaultStoragePartition()
+            ->GetURLLoaderFactoryForBrowserProcess(),
+        base::BindRepeating(&KindleBrowserData::OnUpdateStatusChanged,
+                            base::Unretained(this)));
+  }
   if (ui::LowMemoryProfile()) {
     SampleMemory();
   }
@@ -436,6 +506,17 @@ void KindleBrowserData::Flush() {
   }
 }
 
+void KindleBrowserData::OnUpdateStatusChanged() {
+  ++update_revision_;
+  for (Shell* shell : Shell::windows()) {
+    WebContents* contents = shell->web_contents();
+    const GURL& url = contents->GetLastCommittedURL();
+    if (IsOwnPage(url) && url.ExtractFileName() == "updates.html") {
+      ShowPage(contents, Page::kUpdates, true);
+    }
+  }
+}
+
 void KindleBrowserData::ApplyZoom() {
   HostZoomMap::GetDefaultForBrowserContext(context_)->SetDefaultZoomLevel(
       blink::ZoomFactorToZoomLevel(settings_.zoom / 100.0));
@@ -519,8 +600,8 @@ bool KindleBrowserData::IsOwnPage(const GURL& url) const {
 
 std::string KindleBrowserData::PageData::Html() const {
   static constexpr const char* kTitles[] = {
-      "Bookmarks", "History", "Browser settings", "About this browser",
-      "Legal"};
+      "Bookmarks", "History", "Browser settings", "Updates",
+      "About this browser", "Legal"};
   const char* title = kTitles[static_cast<int>(page)];
   std::string h = std::string(kStyle) + "<title>" + title + "</title>\n<h1>" +
                   title + "</h1>\n";
@@ -630,6 +711,10 @@ std::string KindleBrowserData::PageData::Html() const {
       break;
     }
 
+    case Page::kUpdates:
+      h += UpdateHtml(update);
+      break;
+
     case Page::kAbout: {
       std::string version;
       const size_t chrome = ua.find("Chrome/");
@@ -664,6 +749,8 @@ void KindleBrowserData::ShowPage(WebContents* contents, Page page, bool replace)
     data.entries = history_;
   } else if (page == Page::kBookmarks) {
     data.entries = bookmarks_;
+  } else if (page == Page::kUpdates && updater_) {
+    data.update = updater_->status();
   } else if (page == Page::kAbout) {
     data.ua = settings_.mobile ? MobileUserAgent()
                                : ShellContentBrowserClient::Get()->GetUserAgent();
@@ -677,7 +764,8 @@ void KindleBrowserData::ShowPage(WebContents* contents, Page page, bool replace)
         return WriteFile(path, data.Html());
       }, path, std::move(data)),
       base::BindOnce([](base::WeakPtr<WebContents> wc, GURL current,
-                        GURL url, bool replace, bool written) {
+                        GURL url, bool replace, int update_revision,
+                        bool written) {
         if (!wc || !written || wc->GetLastCommittedURL() != current ||
             wc->GetController().GetPendingEntry()) {
           return;
@@ -690,8 +778,10 @@ void KindleBrowserData::ShowPage(WebContents* contents, Page page, bool replace)
         NavigationController::LoadURLParams params(url);
         params.should_replace_current_entry = replace;
         params.transition_type = ui::PAGE_TRANSITION_AUTO_TOPLEVEL;
+        Get()->shown_update_revision_ = update_revision;
         controller.LoadURLWithParams(params);
-      }, contents->GetWeakPtr(), current, net::FilePathToFileURL(path), replace));
+      }, contents->GetWeakPtr(), current, net::FilePathToFileURL(path), replace,
+         page == Page::kUpdates ? update_revision_ : shown_update_revision_));
 }
 
 KindleBrowserData::Site KindleBrowserData::Settings::For(const GURL& url) const {
@@ -745,14 +835,23 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
     RecordVisit(url, web_contents->GetTitle());
     return;
   }
-  if (!IsOwnPage(url) || !url.has_query()) {
+  if (!IsOwnPage(url)) {
+    return;
+  }
+  if (!url.has_query()) {
+    // ShowPage() gives way to a pending navigation, so the status can change
+    // while this page loads. Going back can also show an old one.
+    if (url.ExtractFileName() == "updates.html" &&
+        shown_update_revision_ != update_revision_) {
+      ShowPage(web_contents, Page::kUpdates, true);
+    }
     return;
   }
 
   Page page = Page::kAbout;
   const std::string name = url.ExtractFileName();
   for (Page p : {Page::kBookmarks, Page::kHistory, Page::kSettings,
-                 Page::kAbout, Page::kLegal}) {
+                 Page::kUpdates, Page::kAbout, Page::kLegal}) {
     if (name == std::string(PageName(p)) + ".html") {
       page = p;
     }
@@ -762,6 +861,7 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
   std::string del, clear, home, zoom, ua;
   bool save = false, js = false, img = false, use_current = false;
   bool lite = false, custom = false, site_js = false, site_images = false;
+  bool check = false, download = false, cancel = false, restart = false;
   for (net::QueryIterator it(url); !it.IsAtEnd(); it.Advance()) {
     const std::string_view key = it.GetKey();
     const std::string& value = it.GetUnescapedValue();
@@ -791,6 +891,14 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
       site_images = true;
     } else if (key == "usecurrent") {
       use_current = true;
+    } else if (key == "check") {
+      check = true;
+    } else if (key == "download") {
+      download = true;
+    } else if (key == "cancel") {
+      cancel = true;
+    } else if (key == "restart") {
+      restart = true;
     }
   }
 
@@ -847,6 +955,16 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
     history_.clear();
     SaveHistory();
     message_ = "History cleared.";
+  } else if (page == Page::kUpdates && updater_) {
+    if (check) {
+      updater_->Check();
+    } else if (download) {
+      updater_->Download();
+    } else if (cancel) {
+      updater_->Cancel();
+    } else if (restart) {
+      updater_->Restart(exit_);
+    }
   }
 
   ShowPage(web_contents, page, true);
