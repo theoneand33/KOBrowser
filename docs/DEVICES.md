@@ -110,6 +110,11 @@ Empty or oversized extracts fall back to Reader mode.
 
 ## Troubleshooting
 
+**An update doesn't install.** It is installed when the browser starts. If that
+fails, the browser doesn't start, the log has the error and the next start tries
+again. If it keeps failing, delete the `update` folder in the browser's folder and
+install the release over USB.
+
 **Nothing reacts to touch.** Check the log for
 `fbdev: touchscreen /dev/input/eventN` and `fbdev: grabbed`. If neither
 appears, the panel wasn't recognised; run with `FBDEV_DEBUG_INPUT=1` and open

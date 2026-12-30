@@ -13,6 +13,9 @@ to the e-ink screen, with touch, an on-screen keyboard and a KOReader plugin.
 
 See the [README](https://github.com/{REPO}#readme) for requirements and details.
 
+Already installed? Versions after 0.1.10 update themselves: menu → **Check for
+updates**.
+
 ## Built by GitHub Actions
 These zips were built and attached by this repository's
 [release workflow](https://github.com/{REPO}/actions/workflows/release.yml)

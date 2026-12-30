@@ -79,6 +79,7 @@ All changes are applied by scripts that are safe to run again:
 | `content/shell/browser/shell_platform_delegate_views.cc` | replaced: the e-reader toolbar and menu | `build/kindle-shell/apply.sh` |
 | `content/shell/browser/kindle_browser_data.{h,cc}` (new), `content/shell/BUILD.gn` | bookmarks, history, settings and their pages | same |
 | `content/shell/browser/reading.h` (new) | reader and page turns | same |
+| `content/shell/browser/app_updater.{h,cc}`, `release.h` (new) | finds, downloads and unpacks new releases | same |
 | Chromium shell, Blink, Views and cc | cache limits, popup handling, motion and Lite Mode | `build/patches/eink.patch` |
 | `components/viz/service/display/direct_renderer.cc`, `skia/BUILD.gn` | raster tiles are copied to the screen, not filtered | `build/patches/software_compositor.patch` |
 | `content/shell/browser/shell_content_browser_client.cc` | the storage service runs in the browser process | `build/patches/storage_in_process.patch` |
@@ -87,7 +88,7 @@ All changes are applied by scripts that are safe to run again:
 | `gin/v8_platform_page_allocator.cc` | V8 keeps its code pages intact on kernels without `madvise()` | `build/patches/jit_without_madvise.patch` |
 | `.gn`, `kindle_root/BUILD.gn` (new) | a build graph rooted at `content_shell` only (avoids `//chrome`) | `build/build.sh gen` |
 
-To undo everything: `git -C src checkout . && git -C src clean -fd ui/ozone/platform/fbdev kindle_root content/shell/browser/kindle_browser_data.* content/shell/browser/reading.h content/shell/browser/memory_budget.h`.
+To undo everything: `git -C src checkout . && git -C src clean -fd ui/ozone/platform/fbdev kindle_root content/shell/browser/kindle_browser_data.* content/shell/browser/reading.h content/shell/browser/memory_budget.h content/shell/browser/app_updater.* content/shell/browser/release.h`.
 
 ## Development loop
 

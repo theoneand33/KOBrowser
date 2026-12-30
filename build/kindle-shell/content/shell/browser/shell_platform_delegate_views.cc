@@ -598,6 +598,7 @@ enum MenuCommand {
   kCmdHistory,
   kCmdReader,
   kCmdTextView,
+  kCmdUpdates,
   kCmdAbout,
   kCmdLegal,
 };
@@ -733,6 +734,13 @@ class ShellView : public views::BoxLayoutView,
     }
   }
 
+  static void Exit() {
+    KindleBrowserData::Get()->Flush();
+    for (Shell* shell : std::vector<raw_ptr<Shell>>(Shell::windows())) {
+      CloseShellSoon(shell);
+    }
+  }
+
  private:
   bool IsPopup() const {
     const auto& windows = Shell::windows();
@@ -798,13 +806,6 @@ class ShellView : public views::BoxLayoutView,
                        base::Unretained(shell)));
   }
 
-  static void Exit() {
-    KindleBrowserData::Get()->Flush();
-    for (Shell* shell : std::vector<raw_ptr<Shell>>(Shell::windows())) {
-      CloseShellSoon(shell);
-    }
-  }
-
   void ReloadOrStop() {
     if (reload_button_->icon() == IconButton::Icon::kStop) {
       shell_->Stop();
@@ -849,7 +850,9 @@ class ShellView : public views::BoxLayoutView,
     if (ui::LowMemoryProfile()) {
       items.push_back({kCmdTextView, u"Text view (reload on Back)", web_page});
     }
-    items.push_back({kCmdAbout, u"About this browser", true, true});
+    items.push_back({kCmdUpdates, u"Check for updates",
+                     KindleBrowserData::Get()->updater() != nullptr, true});
+    items.push_back({kCmdAbout, u"About this browser"});
     items.push_back({kCmdLegal, u"Legal"});
     menu_ = std::make_unique<PopupMenu>(
         GetWidget(), menu_button_->GetBoundsInScreen(), items,
@@ -887,6 +890,10 @@ class ShellView : public views::BoxLayoutView,
         break;
       case kCmdHistory:
         show(Page::kHistory);
+        break;
+      case kCmdUpdates:
+        data->updater()->Check();
+        show(Page::kUpdates);
         break;
       case kCmdAbout:
         show(Page::kAbout);
@@ -1147,7 +1154,8 @@ void ShellPlatformDelegate::SetContents(Shell* shell) {
   DCHECK(shell_data_map_.contains(shell));
   ShellData& shell_data = shell_data_map_[shell];
 
-  KindleBrowserData::Get()->Init(shell->web_contents()->GetBrowserContext());
+  KindleBrowserData::Get()->Init(shell->web_contents()->GetBrowserContext(),
+                                 base::BindRepeating(&ShellView::Exit));
   shell_data.observer = std::make_unique<TabObserver>(
       shell->web_contents(),
       base::BindRepeating(&ShellView::UpdateNavButtons,

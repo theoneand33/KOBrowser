@@ -23,8 +23,8 @@ NickelMenu.
   clean-up refresh when the screen settles.
 * **Toolbar**: back, forward, address/search box, page up and down,
   reload (stop while a page loads), menu, exit.
-* **Menu**: browser settings, bookmarks, bookmark this page, history, about,
-  legal.
+* **Menu**: browser settings, bookmarks, bookmark this page, history, check for
+  updates, about, legal.
 * **Settings**: home page, text size (100-200%), JavaScript on/off, images
   on/off globally or per site, mobile or desktop sites, clear cookies and
   cache, clear history.
@@ -78,6 +78,13 @@ merging folders when asked. Then eject the drive.
 | Launchers | `.adds/nm/kobrowser` (NickelMenu) | `documents/KOBrowser.sh` (launcher/library), `extensions/kobrowser/` (KUAL) |
 
 Restart KOReader once so it loads the plugin.
+
+### Update
+
+Choose **Menu → Check for updates**, then **Download** and **Restart now**. It
+needs 300 MB of free storage while it works, and keeps bookmarks, settings and
+logins. Restart KOReader afterwards to load the new plugin. Versions up to
+0.1.10 don't have this yet: install the new zip over the old one, as above.
 
 ## Use
 

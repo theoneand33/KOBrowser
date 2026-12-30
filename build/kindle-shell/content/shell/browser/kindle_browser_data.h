@@ -12,16 +12,19 @@
 #define CONTENT_SHELL_BROWSER_KINDLE_BROWSER_DATA_H_
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "base/callback_list.h"
 #include "base/files/file_path.h"
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/no_destructor.h"
 #include "base/timer/timer.h"
+#include "content/shell/browser/app_updater.h"
 #include "content/shell/browser/memory_budget.h"
 #include "url/gurl.h"
 
@@ -40,7 +43,7 @@ class WebContents;
 
 class KindleBrowserData {
  public:
-  enum class Page { kBookmarks, kHistory, kSettings, kAbout, kLegal };
+  enum class Page { kBookmarks, kHistory, kSettings, kUpdates, kAbout, kLegal };
 
   struct Entry {
     GURL url;
@@ -66,8 +69,12 @@ class KindleBrowserData {
 
   static KindleBrowserData* Get();
 
-  // Loads the saved data on first use and applies the zoom setting.
-  void Init(BrowserContext* context);
+  // Loads the saved data on first use and applies the zoom setting. |exit|
+  // closes the browser.
+  void Init(BrowserContext* context, base::RepeatingClosure exit);
+
+  // Null when the browser wasn't started by run.sh, which installs updates.
+  AppUpdater* updater() { return updater_.get(); }
 
   void CheckMemoryOnLoad();
   base::CallbackListSubscription WatchMemoryWarning(
@@ -117,6 +124,7 @@ class KindleBrowserData {
   void ScheduleSave();
   void ApplyZoom();
   void ClearBrowsingData();
+  void OnUpdateStatusChanged();
   struct PageData {
     Page page;
     GURL current;
@@ -125,6 +133,7 @@ class KindleBrowserData {
     std::string message;
     std::string ua;
     std::string profile;
+    AppUpdater::Status update;
     std::string Html() const;
   };
   void SaveSettings(const Settings& previous);
@@ -132,6 +141,11 @@ class KindleBrowserData {
   void SaveHistory();
 
   raw_ptr<BrowserContext> context_ = nullptr;
+  base::RepeatingClosure exit_;
+  std::unique_ptr<AppUpdater> updater_;
+  // Counts status changes, to tell whether the page on screen is current.
+  int update_revision_ = 0;
+  int shown_update_revision_ = 0;
   base::FilePath dir_;
   Settings settings_;
   std::vector<Entry> bookmarks_;
