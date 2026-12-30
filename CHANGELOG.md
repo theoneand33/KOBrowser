@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Browser
+* The on-screen keyboard has a number row above the letters. It is a quarter
+  taller, so the letter keys keep their size.
+
 ## [0.1.10] - 2026-12-30
 
 ### E-ink
