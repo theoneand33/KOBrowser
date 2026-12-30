@@ -16,6 +16,7 @@
 #include "ui/events/event.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/ozone/platform/fbdev/fbdev_refresh_queue.h"
 
 class SkCanvas;
 
@@ -79,7 +80,7 @@ class FbdevKeyboard {
   void Open();
   void Close();
   void Layout();
-  void Draw();
+  void Draw(RefreshMode mode);
   void DrawKey(SkCanvas* canvas, const Key& key, bool pressed);
   void PaintKey(int index, bool pressed);
   void Activate(const Key& key);
