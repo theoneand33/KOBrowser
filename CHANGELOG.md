@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.14] - 2027-01-02
+
 ### Keyboard
 * Left and right arrow keys move the cursor in the text. The space bar is shorter
   to make room for them.
