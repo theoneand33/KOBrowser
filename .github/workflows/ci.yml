@@ -61,6 +61,8 @@ jobs:
           /tmp/refresh-queue
           g++ -std=c++20 -O3 -I. tests/ghosting_test.cc -o /tmp/ghosting
           /tmp/ghosting
+          g++ -std=c++20 -O3 -I. tests/settling_test.cc -o /tmp/settling
+          /tmp/settling
           g++ -O3 -I. tests/grayscale_test.cc -o /tmp/grayscale
           /tmp/grayscale
           arm-linux-gnueabihf-g++ -O3 -mfpu=neon -static -I. tests/grayscale_test.cc -o /tmp/grayscale-arm

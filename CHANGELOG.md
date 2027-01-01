@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### E-ink
+* Color screens flash less after the page stops moving (#2). The page is already
+  drawn in full quality there, so only what a tap or typing drew in black and
+  white is redrawn. The full-screen flash that clears ghosting, after every six
+  screens' worth of changes, stays. Not tested on a device yet. Black and white
+  screens are unchanged.
+
 ## [0.1.13] - 2027-01-01
 
 ### E-ink

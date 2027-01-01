@@ -52,6 +52,7 @@
 #include "ui/ozone/platform/fbdev/fbdev_ghosting.h"
 #include "ui/ozone/platform/fbdev/fbdev_grayscale.h"
 #include "ui/ozone/platform/fbdev/fbdev_refresh_queue.h"
+#include "ui/ozone/platform/fbdev/fbdev_settling.h"
 #include "ui/ozone/public/surface_ozone_canvas.h"
 
 namespace ui {
@@ -281,6 +282,29 @@ class Framebuffer {
     return du ? 1 : PageWaveform();
   }
 
+  // Pages are drawn with GLRC16: 16 levels, made for the color filter, and sent
+  // as full updates, which don't skip unchanged pixels. Another refresh when
+  // the screen settles would only blink.
+  bool PageIsFinal() const { return color_ && PageWaveform() == 5; }
+
+  Cleanup CleanupAfter(RefreshMode mode) const {
+    switch (mode) {
+      case RefreshMode::kFull:
+      case RefreshMode::kFlash:
+        return Cleanup::kNone;
+      case RefreshMode::kFast:
+        return Cleanup::kRedraw;
+      case RefreshMode::kAuto:
+        return PageIsFinal() ? Cleanup::kNone : Cleanup::kRedraw;
+      case RefreshMode::kDrag:
+        // The many frames of a drag leave remains (gray ones after DU), which
+        // only a flash clears.
+        return PageIsFinal() && DragWaveform() == PageWaveform()
+                   ? Cleanup::kNone
+                   : Cleanup::kFlash;
+    }
+  }
+
   // Only the refresh sequence calls FBInk. eink_wait uses LAST_MARKER,
   // so another submission between refresh and wait would change its target.
   void UpdatePanel(const gfx::Rect& r, RefreshMode mode) {
@@ -329,12 +353,11 @@ class Framebuffer {
       if (settle_ms > 0 && (update.mode == RefreshMode::kAuto ||
                             update.mode == RefreshMode::kFast ||
                             update.mode == RefreshMode::kDrag)) {
-        settle_rect_.Union(update.rect);
-        dragged_ |= update.mode == RefreshMode::kDrag;
+        settling_.Add(update.rect, CleanupAfter(update.mode));
       }
     }
     // Arm one cleanup after the burst, measured from panel completion.
-    if (!settle_rect_.IsEmpty()) {
+    if (!settling_.changed().IsEmpty()) {
       settle_timer_.Start(FROM_HERE, base::Milliseconds(settle_ms), this,
                           &Framebuffer::Settle);
     }
@@ -356,20 +379,20 @@ class Framebuffer {
         return;  // A new burst is queued and will restart the timer.
       }
     }
-    settle_rect_.Union(RestoreScreen());
+    settling_.Add(RestoreScreen(), Cleanup::kRedraw);
     // Once per burst: a long drag draws many frames but leaves one page.
-    ghosting().Add(settle_rect_.size().Area64());
+    ghosting().Add(settling_.changed().size().Area64());
     if (ghosting().NeedsFlash()) {
       UpdatePanel(gfx::Rect(size()), RefreshMode::kFlash);
       ghosting().Flashed();
-    } else {
-      // The many frames of a drag leave remains (gray ones after DU), which only
-      // a flash clears.
-      UpdatePanel(settle_rect_,
-                  dragged_ ? RefreshMode::kFlash : RefreshMode::kFull);
+    } else if (settling_.cleanup() == Cleanup::kFlash) {
+      UpdatePanel(settling_.unclean(), RefreshMode::kFlash);
+    } else if (!settling_.unclean().IsEmpty()) {
+      // Not the page waveform: on a color panel that is a full update, which
+      // would blink everything between a key and the text it typed.
+      UpdatePanel(settling_.unclean(), RefreshMode::kFull);
     }
-    dragged_ = false;
-    settle_rect_ = gfx::Rect();
+    settling_ = {};
   }
 
   void RunCommand(const gfx::Rect& r) {
@@ -404,8 +427,7 @@ class Framebuffer {
   RefreshQueue<gfx::Rect> pending_;  // Guarded by |lock_|.
   bool running_ = false;  // Guarded by |lock_|.
   // Only accessed on |refresh_runner_|.
-  gfx::Rect settle_rect_;
-  bool dragged_ = false;
+  Settling<gfx::Rect> settling_;
   base::OneShotTimer settle_timer_;
 };
 

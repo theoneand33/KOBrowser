@@ -17,8 +17,8 @@ enum class RefreshMode {
   kFast = 1,   // black & white, fast (DU): typing, taps
   kFull = 2,   // full quality (GC16)
   kFlash = 3,  // full quality with a flash, clears ghosting
-  kDrag = 6,   // the page under a moving finger: DU (on a color panel, the page
-               // waveform), then a flash when still
+  kDrag = 6,   // the page under a moving finger: DU, then a flash when still (on
+               // a color panel, the page waveform and no flash)
 };
 
 // Panel updates waiting for the one in progress, one region per mode. Fast

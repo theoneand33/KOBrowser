@@ -61,7 +61,7 @@ from KOReader's own device database.
 | `FBDEV_DRAG_WAVEFORM` | `page` on color panels, otherwise `du` | The waveform while a finger drags the page: `du` moves sooner, in black and white; `page` uses `FBDEV_WAVEFORM`, which is slower but leaves fewer ghosts. |
 | `KOBROWSER_LOW_MEMORY` | auto | `1` enables the low-memory profile, `0` disables it. Automatic on Kobos reporting up to 512 MiB of RAM. |
 | `FBDEV_PAGE_KEYS` | `normal` on Kobo | `reverse` swaps the two portrait page buttons, `off` disables them. |
-| `FBDEV_SETTLE_MS` | `750` on low memory, otherwise `500` | after the screen has been still this long, refresh the changed area in full quality; `0` turns it off |
+| `FBDEV_SETTLE_MS` | `750` on low memory, otherwise `500` | after the screen has been still this long, refresh the changed area in full quality (on color panels, only what was drawn in black and white); `0` turns it off |
 | `FBDEV_FLASH_SCREENS` | `6` | clear ghosting with a full-screen flash after this many screens' worth of changes (a scroll counts once), once the screen is still; lower flashes more often, `0` never. Needs `FBDEV_SETTLE_MS` above 0. |
 | `FBDEV_GRAB_TOUCH` | `1` | `0`: don't take the touchscreen exclusively (testing only: the UI underneath also gets taps) |
 | `FBDEV_DEBUG_INPUT` | unset | `1`: log every touch event to the log |

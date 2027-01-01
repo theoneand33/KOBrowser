@@ -23,6 +23,7 @@ source_set("fbdev") {
     "fbdev_keyboard.cc",
     "fbdev_keyboard.h",
     "fbdev_refresh_queue.h",
+    "fbdev_settling.h",
     "fbdev_surface_factory.cc",
     "fbdev_surface_factory.h",
     "ozone_platform_fbdev.cc",

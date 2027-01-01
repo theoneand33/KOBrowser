@@ -69,6 +69,10 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
     high-quality GC16 refresh. The panel skips pixels whose value stays the same,
     so this can't remove every ghost. After six screens' worth of changes (a scroll
     counts once, however many frames it drew), that refresh covers the whole screen and flashes, which does.
+    Color panels already drew the page in its final quality with GLRC16, so there
+    only the area drawn with DU gets the GC16 refresh, unless the page has drawn
+    over it since. A drag doesn't end with a flash there. The flash after six
+    screens stays.
   * Keyboard keys, toolbar buttons and the menu use the fast DU waveform, as does
     anything else drawn within 700 ms of a tap on them, except a page turn.
 * **Input** (`ozone_platform_fbdev.cc`). Chromium's own evdev code reads the
