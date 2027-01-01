@@ -40,7 +40,7 @@ class EinkActivity {
     scroll_until_.store(until.time_since_epoch().count());
   }
   // A finger moves the page. Showing the movement matters more than its looks:
-  // the panel draws it in black and white and cleans up afterwards.
+  // a gray panel draws it in black and white and cleans up afterwards.
   void Drag(Clock::time_point now = Clock::now()) {
     Scroll(now);
     drag_until_.store(scroll_until_.load());

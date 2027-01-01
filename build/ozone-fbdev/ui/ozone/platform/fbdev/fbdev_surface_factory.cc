@@ -209,6 +209,8 @@ class Framebuffer {
         if (init && refresh && init() == 0) {
           eink_refresh_ = refresh;
           eink_wait_ = reinterpret_cast<int (*)()>(dlsym(h, "eink_wait"));
+          auto color = reinterpret_cast<int (*)()>(dlsym(h, "eink_color"));
+          color_ = color && color() == 1;
           auto touch = reinterpret_cast<int (*)()>(dlsym(h, "eink_touch"));
           // Bits: build/eink/touch.h.
           const int flags = touch ? touch() : -1;
@@ -220,7 +222,8 @@ class Framebuffer {
                                           .mirror_y = (flags & 4) != 0};
           }
           LOG(WARNING) << "fbdev: libeink " << lib << " on "
-                       << (device ? device() : "?");
+                       << (device ? device() : "?")
+                       << (color_ ? ", color" : "");
         } else {
           LOG(ERROR) << "fbdev: libeink init failed, using FBDEV_REFRESH";
         }
@@ -268,11 +271,21 @@ class Framebuffer {
     return mode;
   }
 
+  // DU shows the page moving sooner, but colors can't be drawn in black and
+  // white: on a color panel the old page would stay visible until the clean-up.
+  int DragWaveform() const {
+    static const bool du = [this] {
+      const char* env = getenv("FBDEV_DRAG_WAVEFORM");
+      return env ? std::string_view(env) == "du" : !color_;
+    }();
+    return du ? 1 : PageWaveform();
+  }
+
   // Only the refresh sequence calls FBInk. eink_wait uses LAST_MARKER,
   // so another submission between refresh and wait would change its target.
   void UpdatePanel(const gfx::Rect& r, RefreshMode mode) {
     const int waveform = mode == RefreshMode::kAuto   ? PageWaveform()
-                         : mode == RefreshMode::kDrag ? 1  // DU
+                         : mode == RefreshMode::kDrag ? DragWaveform()
                                                       : static_cast<int>(mode);
     if (eink_refresh_(r.y(), r.x(), r.width(), r.height(), waveform) < 0) {
       // A rejected update has no completion marker to wait for.
@@ -350,7 +363,8 @@ class Framebuffer {
       UpdatePanel(gfx::Rect(size()), RefreshMode::kFlash);
       ghosting().Flashed();
     } else {
-      // Black and white frames leave gray remains, which only a flash clears.
+      // The many frames of a drag leave remains (gray ones after DU), which only
+      // a flash clears.
       UpdatePanel(settle_rect_,
                   dragged_ ? RefreshMode::kFlash : RefreshMode::kFull);
     }
@@ -383,6 +397,7 @@ class Framebuffer {
   int (*eink_refresh_)(int top, int left, int width, int height,
                        int mode) = nullptr;
   int (*eink_wait_)() = nullptr;
+  bool color_ = false;  // The panel shows colors.
   std::optional<TouchMapping> touch_mapping_;
   base::Lock lock_;
   scoped_refptr<base::SequencedTaskRunner> refresh_runner_;  // Guarded by |lock_|.

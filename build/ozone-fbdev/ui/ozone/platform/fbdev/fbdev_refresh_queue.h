@@ -12,11 +12,13 @@ namespace ui {
 
 // E-ink waveform choice (values up to 3 match libeink's eink_refresh modes).
 enum class RefreshMode {
-  kAuto = 0,   // the page waveform (REAGL unless FBDEV_WAVEFORM is set)
+  kAuto = 0,   // the page waveform (FBDEV_WAVEFORM; default REAGL, or GLRC16
+               // on a color panel)
   kFast = 1,   // black & white, fast (DU): typing, taps
   kFull = 2,   // full quality (GC16)
   kFlash = 3,  // full quality with a flash, clears ghosting
-  kDrag = 6,   // the page under a moving finger: DU, then a flash when still
+  kDrag = 6,   // the page under a moving finger: DU (on a color panel, the page
+               // waveform), then a flash when still
 };
 
 // Panel updates waiting for the one in progress, one region per mode. Fast

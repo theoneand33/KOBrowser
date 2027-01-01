@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### E-ink
+* Color screens, such as the Kindle Colorsoft and Kobo Libra Colour, should show
+  less ghosting (#2). Pages are drawn with a waveform made for color, and dragging
+  no longer switches to black and white. The page moves in fewer steps under the
+  finger there. Not tested on a device yet. Black and white screens are unchanged.
+
 ## [0.1.12] - 2026-12-31
 
 ### Browser
