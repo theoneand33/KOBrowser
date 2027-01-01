@@ -35,7 +35,7 @@ NickelMenu.
 * **Reader mode**: display the article as plain text. Select it again to return
   to the original page.
 * **On-screen keyboard**: opens for any text field (web pages and the address
-  box).
+  box). Arrow keys move the cursor.
 * **Several ways to start it**:
   * KOReader plugin (Kindle and Kobo): Tools → KOBrowser;
   * Kindle launcher shortcut (KPP Mods "Apps" tab, library), and KUAL;

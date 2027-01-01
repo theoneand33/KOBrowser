@@ -92,8 +92,8 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
   window. Window frames are clipped so they can't paint over it. Opening it
   flashes its area once, or a ghost of the page would stay visible in the gray
   between the keys. Typing goes
-  to the focused field through Chromium's input method API; Backspace and
-  Enter are sent as key events.
+  to the focused field through Chromium's input method API; Backspace,
+  Enter and the arrows are sent as key events.
 
 ## The toolbar and pages
 

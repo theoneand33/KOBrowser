@@ -12,6 +12,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/ime/input_method_minimal.h"
 #include "ui/events/event.h"
 #include "ui/gfx/geometry/point.h"
@@ -62,6 +63,8 @@ class FbdevKeyboard {
     kBackspace,
     kEnter,
     kSpace,
+    kLeft,
+    kRight,
     kSymbols,
     kLetters,
     kHide,
@@ -82,6 +85,8 @@ class FbdevKeyboard {
   void Layout();
   void Draw(RefreshMode mode);
   void DrawKey(SkCanvas* canvas, const Key& key, bool pressed);
+  void DrawArrow(SkCanvas* canvas, const gfx::Rect& key, bool left,
+                 SkColor color);
   void PaintKey(int index, bool pressed);
   void Activate(const Key& key);
   int KeyAt(const gfx::Point& p) const;

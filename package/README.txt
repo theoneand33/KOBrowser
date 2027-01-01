@@ -33,6 +33,7 @@ mobile/desktop websites, clear cookies and history), Bookmarks,
 Bookmark this page, History, Check for updates, About this browser, Legal.
 A tap outside the menu closes it.
 The keyboard opens when you tap a text box; its Hide key closes it.
+Its arrow keys move the cursor left and right.
 A link that opens a new window covers the page; Back returns to it.
 
 Update

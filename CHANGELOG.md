@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Keyboard
+* Left and right arrow keys move the cursor in the text. The space bar is shorter
+  to make room for them.
+
 ### E-ink
 * Color screens flash less after the page stops moving (#2). The page is already
   drawn in full quality there, so only what a tap or typing drew in black and
