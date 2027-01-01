@@ -167,7 +167,8 @@ void FbdevKeyboard::Layout() {
        {"n", "n", 1, A::kText}, {"m", "m", 1, A::kText},
        {"Del", "", 1.5f, A::kBackspace}},
       {{"123", "", 1.5f, A::kSymbols}, {",", ",", 1, A::kText},
-       {"", " ", 4, A::kSpace}, {".", ".", 1, A::kText},
+       {"", "", 1, A::kLeft}, {"", " ", 2, A::kSpace},
+       {"", "", 1, A::kRight}, {".", ".", 1, A::kText},
        {"Enter", "", 1.5f, A::kEnter}, {"Hide", "", 1, A::kHide}},
   };
   static const std::vector<std::vector<Def>> kSymbols = {
@@ -183,7 +184,8 @@ void FbdevKeyboard::Layout() {
        {"+", "+", 1, A::kText}, {"_", "_", 1, A::kText},
        {"Del", "", 1.5f, A::kBackspace}},
       {{"ABC", "", 1.5f, A::kLetters}, {",", ",", 1, A::kText},
-       {"", " ", 4, A::kSpace}, {".", ".", 1, A::kText},
+       {"", "", 1, A::kLeft}, {"", " ", 2, A::kSpace},
+       {"", "", 1, A::kRight}, {".", ".", 1, A::kText},
        {"Enter", "", 1.5f, A::kEnter}, {"Hide", "", 1, A::kHide}},
   };
 
@@ -243,6 +245,12 @@ void FbdevKeyboard::DrawKey(SkCanvas* canvas, const Key& key, bool pressed) {
   paint.setStrokeWidth(2);
   canvas->drawRoundRect(face, pad * 2, pad * 2, paint);
 
+  const SkColor ink = pressed || active ? SK_ColorWHITE : kInk;
+  if (key.action == Action::kLeft || key.action == Action::kRight) {
+    DrawArrow(canvas, local, key.action == Action::kLeft, ink);
+    return;
+  }
+
   const std::string label = LabelFor(key);
   if (label.empty()) {
     return;
@@ -254,12 +262,32 @@ void FbdevKeyboard::DrawKey(SkCanvas* canvas, const Key& key, bool pressed) {
   const float w = font.measureText(label.data(), label.size(),
                                    SkTextEncoding::kUTF8, &text_bounds);
   paint.setStyle(SkPaint::kFill_Style);
-  paint.setColor(pressed || active ? SK_ColorWHITE : kInk);
+  paint.setColor(ink);
   canvas->drawSimpleText(
       label.data(), label.size(), SkTextEncoding::kUTF8,
       face.centerX() - w / 2,
       face.centerY() - (text_bounds.top() + text_bounds.bottom()) / 2, font,
       paint);
+}
+
+// Drawn rather than typeset: not every device font has arrows.
+void FbdevKeyboard::DrawArrow(SkCanvas* canvas, const gfx::Rect& key, bool left,
+                              SkColor color) {
+  const float size = std::min(key.width(), key.height()) * 0.18f;
+  const float cx = key.x() + key.width() / 2.0f;
+  const float cy = key.y() + key.height() / 2.0f;
+  const float tip = left ? cx - size : cx + size;
+  const float tail = left ? cx + size : cx - size;
+  const float head = left ? tip + size * 0.8f : tip - size * 0.8f;
+  SkPaint paint;
+  paint.setAntiAlias(true);
+  paint.setColor(color);
+  paint.setStyle(SkPaint::kStroke_Style);
+  paint.setStrokeCap(SkPaint::kRound_Cap);
+  paint.setStrokeWidth(std::max(2.0f, size * 0.2f));
+  canvas->drawLine(tail, cy, tip, cy, paint);
+  canvas->drawLine(tip, cy, head, cy - size * 0.8f, paint);
+  canvas->drawLine(tip, cy, head, cy + size * 0.8f, paint);
 }
 
 void FbdevKeyboard::Draw(RefreshMode mode) {
@@ -316,6 +344,8 @@ bool FbdevKeyboard::HandleEvent(EventType type,
       // Not Enter: it often opens another page.
       if (pressed_ >= 0 && (keys_[pressed_].action == Action::kText ||
                             keys_[pressed_].action == Action::kSpace ||
+                            keys_[pressed_].action == Action::kLeft ||
+                            keys_[pressed_].action == Action::kRight ||
                             keys_[pressed_].action == Action::kBackspace)) {
         eink_activity.Type();
       }
@@ -378,6 +408,12 @@ void FbdevKeyboard::Activate(const Key& key) {
     }
     case Action::kBackspace:
       send(VKEY_BACK, DomCode::BACKSPACE, DomKey::BACKSPACE);
+      break;
+    case Action::kLeft:
+      send(VKEY_LEFT, DomCode::ARROW_LEFT, DomKey::ARROW_LEFT);
+      break;
+    case Action::kRight:
+      send(VKEY_RIGHT, DomCode::ARROW_RIGHT, DomKey::ARROW_RIGHT);
       break;
     case Action::kEnter:
       send(VKEY_RETURN, DomCode::ENTER, DomKey::ENTER);

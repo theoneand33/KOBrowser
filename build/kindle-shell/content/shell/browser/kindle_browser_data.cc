@@ -292,7 +292,8 @@ constexpr char kAboutText[] = R"(
 V8), drawing straight to the e-ink screen. It runs on jailbroken Kindles and
 on Kobo readers.</p>
 <h2>Tips</h2>
-<p>Tap a text box to type; the keyboard's <b>Hide</b> key closes it.<br>
+<p>Tap a text box to type; the keyboard's <b>Hide</b> key closes it.
+Its arrow keys move the cursor.<br>
 Links that open a new window: tap the back button to return to the page
 you came from.<br>
 Bigger text, no images or no JavaScript: menu, <b>Browser settings</b>.</p>

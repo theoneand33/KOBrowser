@@ -60,9 +60,9 @@ class EinkActivity {
     const auto until = now + std::chrono::milliseconds(700);
     tap_until_.store(until.time_since_epoch().count());
   }
-  // A key of the on-screen keyboard that edits text, or the keyboard opening:
-  // Viz picks up a new rate at the next swap, so the first letter needs a
-  // frame before it.
+  // A key of the on-screen keyboard that edits text or moves the cursor, or
+  // the keyboard opening: Viz picks up a new rate at the next swap, so the
+  // first letter needs a frame before it.
   void Type(Clock::time_point now = Clock::now()) {
     const auto until = now + std::chrono::milliseconds(1500);
     type_until_.store(until.time_since_epoch().count());
