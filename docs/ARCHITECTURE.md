@@ -135,6 +135,7 @@ Settings take effect as follows:
   lazy image loader.
 * **Block ads and trackers**: a Blink preference added by
   `build/patches/ad_blocker.patch`, with the same per-host overrides.
+* **Page up and down arrows**: every open window shows or hides them on Save.
 * **Mobile sites**: an Android-style user agent applied per navigation.
 
 ## Ad blocker

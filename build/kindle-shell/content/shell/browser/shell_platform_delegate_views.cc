@@ -7,8 +7,9 @@
 // kindle patch: content_shell's Views window with an e-reader toolbar, laid
 // out like the Kindle's own browser:
 //
-//   [<] [>] [ address / search ........ | x ] [reload] [menu] [X]
+//   [<] [>] [ address / search ... | x ] [up] [down] [reload] [menu] [X]
 //
+// The page up and down arrows can be hidden in the settings.
 // The x in the address box clears it and opens the keyboard.
 // Reload is a stop button while a page loads.
 // The menu has Go home, Browser settings, Bookmarks, Bookmark this page,
@@ -689,6 +690,7 @@ class ShellView : public views::BoxLayoutView,
   }
 
   void SetWebContents(WebContents* web_contents, const gfx::Size& size) {
+    UpdatePageButtons();  // the settings are loaded by now, not when constructed
     // If there was a previous WebView in this Shell it should be removed and
     // deleted.
     if (web_view_) {
@@ -724,6 +726,12 @@ class ShellView : public views::BoxLayoutView,
     // A window opened by a link can always go "back": that closes it.
     back_button_->SetEnabled(c.CanGoBack() || IsPopup());
     forward_button_->SetEnabled(c.CanGoForward());
+  }
+
+  void UpdatePageButtons() {
+    const bool show = KindleBrowserData::Get()->settings().page_buttons;
+    page_up_button_->SetVisible(show);
+    page_down_button_->SetVisible(show);
   }
 
   void SetIsLoading(bool loading) {
@@ -970,10 +978,10 @@ class ShellView : public views::BoxLayoutView,
     clear_button->SetPreferredSize(
         gfx::Size(kClearButtonWidth, kToolbarHeight - 14));
 
-    toolbar->AddChildView(std::make_unique<IconButton>(
+    page_up_button_ = toolbar->AddChildView(std::make_unique<IconButton>(
         Icon::kPageUp, u"Page up",
         base::BindRepeating(&ShellView::TurnPage, base::Unretained(this), false)));
-    toolbar->AddChildView(std::make_unique<IconButton>(
+    page_down_button_ = toolbar->AddChildView(std::make_unique<IconButton>(
         Icon::kPageDown, u"Page down",
         base::BindRepeating(&ShellView::TurnPage, base::Unretained(this), true)));
     reload_button_ = toolbar->AddChildView(std::make_unique<IconButton>(
@@ -986,6 +994,9 @@ class ShellView : public views::BoxLayoutView,
         Icon::kCross, u"Exit", base::BindRepeating(&ShellView::Exit)));
 
     toolbar_view_ = AddChildView(std::move(toolbar));
+    settings_subscription_ = KindleBrowserData::Get()->WatchSettings(
+        base::BindRepeating(&ShellView::UpdatePageButtons,
+                            base::Unretained(this)));
     if (ui::LowMemoryProfile()) {
       auto* warning = AddChildView(std::make_unique<views::Label>(
           u"Low memory. Close this page or turn off images."));
@@ -1031,6 +1042,8 @@ class ShellView : public views::BoxLayoutView,
   raw_ptr<views::View> toolbar_view_ = nullptr;
   raw_ptr<IconButton> back_button_ = nullptr;
   raw_ptr<IconButton> forward_button_ = nullptr;
+  raw_ptr<IconButton> page_up_button_ = nullptr;
+  raw_ptr<IconButton> page_down_button_ = nullptr;
   raw_ptr<IconButton> reload_button_ = nullptr;
   raw_ptr<IconButton> menu_button_ = nullptr;
   raw_ptr<views::Textfield> url_entry_ = nullptr;
@@ -1038,6 +1051,7 @@ class ShellView : public views::BoxLayoutView,
   std::unique_ptr<PopupMenu> menu_;
   std::unique_ptr<PageKeys> page_keys_;
   base::CallbackListSubscription memory_subscription_;
+  base::CallbackListSubscription settings_subscription_;
 
   // Contents view contains the web contents view
   raw_ptr<views::View> contents_view_ = nullptr;
