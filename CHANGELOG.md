@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.13] - 2027-01-01
+
 ### E-ink
 * Color screens, such as the Kindle Colorsoft and Kobo Libra Colour, should show
   less ghosting (#2). Pages are drawn with a waveform made for color, and dragging
