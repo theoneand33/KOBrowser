@@ -55,7 +55,12 @@ It reuses the headless platform for windows and screens (`HeadlessWindow`,
     update. Pending changes merge by refresh mode. Fast updates (keys, taps on the
     toolbar and menu) go first, but alternate with any others that wait.
   * While a finger drags the page, DU shows the movement at about twice the
-    rate, and the area is redrawn with a flash once it settles.
+    rate, and the area is redrawn with a flash once it settles. Not on color
+    panels, where black and white frames leave the old page visible: they use the
+    page waveform here too.
+  * On color (Kaleido) panels libeink replaces REAGL with GLRC16, and GC16 with
+    GCC16 when flashing. These are made for the color filter and sent as full
+    updates.
   * Other page content uses REAGL (GL16 where unavailable), also when a button
     turns the page. DU
     is faster but only reaches black and white: the old page would stay visible

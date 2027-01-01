@@ -67,6 +67,12 @@ jobs:
           qemu-arm /tmp/grayscale-arm
       - name: Test touch mapping under screen rotation
         run: gcc -Ibuild/eink build/eink/tests/touch_test.c -o /tmp/touch && /tmp/touch
+      - name: Test the waveforms for gray and color panels
+        run: |
+          gcc -DFBINK_FOR_KINDLE -IFBInk -Ibuild/eink build/eink/tests/waveform_test.c build/eink/einkshim.c -o /tmp/waveform
+          /tmp/waveform
+          /tmp/waveform color
+          /tmp/waveform color gray
       - name: Build libeink for Kobo and Kindle
         # A build check: release builds use Chromium's clang and sysroot
         # (build/build.sh package), so the library only needs the glibc
@@ -76,7 +82,7 @@ jobs:
         run: |
           for lib in eink-out/libeink-kobo.so eink-out/libeink-kindle.so; do
             syms=$(arm-linux-gnueabihf-nm -D --defined-only "$lib" | awk '{print $3}')
-            for f in eink_init eink_refresh eink_wait eink_device eink_touch; do
+            for f in eink_init eink_refresh eink_wait eink_device eink_touch eink_color; do
               echo "$syms" | grep -qx "$f" || { echo "$lib: missing $f"; exit 1; }
             done
             echo "$lib: OK"

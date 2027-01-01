@@ -18,11 +18,16 @@
  *   int eink_touch(void)                     touch mapping (touch.h) for the
  *                                            rotation at eink_init(), or -1
  *                                            if unknown (Kindle)
+ *   int eink_color(void)                     1 if the panel has a color filter
+ *                                            (Kaleido) and the framebuffer
+ *                                            holds colors, else 0
  *
  * mode: 0 auto (the controller picks), 1 fast black & white (DU),
  *       2 full quality (GC16), 3 full quality with a flash (clears ghosting),
  *       4 grayscale partial (GL16), 5 grayscale partial with ghosting
  *       reduction (REAGL; GL16 where the panel has none).
+ * Where eink_color() is 1, modes 3 and 5 use the waveforms made for color
+ * panels instead: GCC16 and GLRC16.
  */
 #include <stdbool.h>
 #include <string.h>
@@ -51,20 +56,32 @@ EINK_EXPORT int eink_init(void) {
     return 0;
 }
 
+EINK_EXPORT int eink_color(void) {
+    return fd >= 0 && state.has_color_panel && state.bpp > 8;
+}
+
 EINK_EXPORT int eink_refresh(int top, int left, int width, int height, int mode) {
     if (fd < 0 || width <= 0 || height <= 0) return -1;
     FBInkConfig c = cfg;
+    const bool color = eink_color();
     switch (mode) {
         case 1: c.wfm_mode = WFM_DU; break;
         case 2: c.wfm_mode = WFM_GC16; break;
-        case 3: c.wfm_mode = WFM_GC16; c.is_flashing = true; break;
+        case 3: c.wfm_mode = color ? WFM_GCC16 : WFM_GC16; c.is_flashing = true; break;
         case 4: c.wfm_mode = WFM_GL16; break;
-        case 5: c.wfm_mode = WFM_REAGL; break;
+        case 5:
+            c.wfm_mode = color ? WFM_GLRC16 : WFM_REAGL;
+            /* The drivers expect GLRC16 as a FULL update, which is what
+             * is_flashing asks for. It is a REAGL waveform, so that isn't a
+             * black flash, but KOReader saw repaints blink on Kindles. */
+            c.is_flashing = color;
+            break;
         default: c.wfm_mode = WFM_AUTO; break;
     }
     int rc = fbink_refresh(fd, (uint32_t)top, (uint32_t)left, (uint32_t)width, (uint32_t)height, &c);
     if (rc < 0 && mode == 5) {  /* no REAGL on this panel */
         c.wfm_mode = WFM_GL16;
+        c.is_flashing = false;
         rc = fbink_refresh(fd, (uint32_t)top, (uint32_t)left, (uint32_t)width, (uint32_t)height, &c);
     }
     return rc;
