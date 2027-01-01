@@ -63,6 +63,7 @@ class KindleBrowserData {
     int zoom = 100;     // percent
     bool mobile = true; // mobile user agent
     bool lite = false;
+    bool page_buttons = true;  // page up and down on the toolbar
     std::map<std::string, Site, std::less<>> sites;
     bool operator==(const Settings&) const = default;
     Site For(const GURL& url) const;
@@ -82,6 +83,9 @@ class KindleBrowserData {
       base::RepeatingCallback<void(bool)> show);
 
   const Settings& settings() const { return settings_; }
+
+  // Runs |changed| whenever the user saves the settings page.
+  base::CallbackListSubscription WatchSettings(base::RepeatingClosure changed);
 
   // The home page from the settings, or run.sh's default when none is set.
   // Invalid when there is neither.
@@ -124,6 +128,7 @@ class KindleBrowserData {
   void SampleMemory();
   void OnMemorySample(std::optional<unsigned> available_kib);
   base::RepeatingCallbackList<void(bool)> memory_warnings_;
+  base::RepeatingClosureList settings_changed_;
   MemoryBudget memory_budget_;
   base::OneShotTimer memory_timer_;
   void ScheduleSave();

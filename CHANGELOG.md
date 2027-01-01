@@ -6,6 +6,11 @@
 * Left and right arrow keys move the cursor in the text. The space bar is shorter
   to make room for them.
 
+### Browser
+* The page up and down arrows on the toolbar can be hidden: **Menu → Browser
+  settings → Toolbar**. The address box gets their space. The Kobo's own page
+  buttons keep working.
+
 ### E-ink
 * Color screens flash less after the page stops moving (#2). The page is already
   drawn in full quality there, so only what a tap or typing drew in black and

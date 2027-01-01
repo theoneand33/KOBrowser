@@ -381,6 +381,11 @@ void KindleBrowserData::CheckMemoryOnLoad() {
   }
 }
 
+base::CallbackListSubscription KindleBrowserData::WatchSettings(
+    base::RepeatingClosure changed) {
+  return settings_changed_.Add(std::move(changed));
+}
+
 void KindleBrowserData::SampleMemory() {
   // Keep procfs reads off the UI thread and only one sample in flight.
   base::ThreadPool::PostTaskAndReplyWithResult(
@@ -433,6 +438,7 @@ void KindleBrowserData::Load() {
     settings_.images = d->FindBool("images").value_or(true);
     settings_.block_ads = d->FindBool("block_ads").value_or(true);
     settings_.lite = d->FindBool("lite").value_or(settings_.lite);
+    settings_.page_buttons = d->FindBool("page_buttons").value_or(true);
     if (const auto* sites = d->FindDict("sites")) {
       for (auto [host, value] : *sites) {
         if (const auto* site = value.GetIfDict()) {
@@ -472,6 +478,7 @@ void KindleBrowserData::SaveSettings(const Settings& previous) {
   settings.Set("images", settings_.images);
   settings.Set("block_ads", settings_.block_ads);
   settings.Set("lite", settings_.lite);
+  settings.Set("page_buttons", settings_.page_buttons);
   base::DictValue sites;
   for (const auto& [host, site] : settings_.sites) {
     sites.Set(host, base::DictValue()
@@ -697,6 +704,9 @@ std::string KindleBrowserData::PageData::Html() const {
                    base::NumberToString(z) + "%" +
                        (z == 100 ? " (normal)" : ""));
       }
+      h += "<h2>Toolbar</h2>\n" +
+           Checkbox("pagebuttons", settings.page_buttons,
+                    "Show the page up and down arrows");
       h += "<h2>Pages</h2>\n" +
            Checkbox("js", settings.javascript, "JavaScript") +
            "<p class=\"note\">Off: faster, but many sites stop working.</p>\n" +
@@ -885,7 +895,7 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
   const GURL target = SettingsTarget(web_contents);
   std::string del, clear, home, zoom, ua;
   bool save = false, js = false, img = false, use_current = false;
-  bool ads = false, lite = false;
+  bool ads = false, lite = false, page_buttons = false;
   bool custom = false, site_js = false, site_images = false, site_ads = false;
   bool check = false, download = false, cancel = false, restart = false;
   for (net::QueryIterator it(url); !it.IsAtEnd(); it.Advance()) {
@@ -911,6 +921,8 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
       ads = true;
     } else if (key == "lite") {
       lite = true;
+    } else if (key == "pagebuttons") {
+      page_buttons = true;
     } else if (key == "custom") {
       custom = true;
     } else if (key == "sitejs") {
@@ -958,6 +970,7 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
     settings_.images = img;
     settings_.block_ads = ads;
     settings_.lite = lite;
+    settings_.page_buttons = page_buttons;
     if (target.SchemeIsHTTPOrHTTPS()) {
       const std::string host(target.host());
       if (custom) {
@@ -972,6 +985,7 @@ void KindleBrowserData::HandleNavigation(WebContents* web_contents,
       ApplyWebPreferences(contents, contents->GetLastCommittedURL());
     }
     SaveSettings(previous);
+    settings_changed_.Notify();
     message_ = "Saved.";
   } else if (page == Page::kSettings && use_current &&
              target.is_valid()) {

@@ -26,8 +26,8 @@ NickelMenu.
 * **Menu**: go home, browser settings, bookmarks, bookmark this page, history,
   check for updates, about, legal.
 * **Settings**: home page, text size (100-200%), JavaScript on/off, images
-  on/off globally or per site, mobile or desktop sites, clear cookies and
-  cache, clear history.
+  on/off globally or per site, mobile or desktop sites, show or hide
+  the page up and down arrows, clear cookies and cache, clear history.
 * **Ad blocker**: blocks about 100,000 advertising and tracking domains from
   EasyList and EasyPrivacy, and closes the gaps ads leave. On by default; can be
   turned off for one site or everywhere.
